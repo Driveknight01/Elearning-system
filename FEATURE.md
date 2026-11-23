@@ -118,7 +118,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - *Commit*: `feat(be-study): integrate FSRS review transaction with async DKT mastery prediction and fallback`
 - [x] **T5.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `FlashcardStudyPage`: hiệu ứng lật thẻ 3D mượt mà, hỗ trợ phím tắt (`Space` lật thẻ, `1-2-3-4` chọn mức nhớ), thanh hiển thị thời gian lặp lại dự kiến trên 4 nút (*Again, Hard, Good, Easy*) và màn hình tổng kết phiên học kèm biểu đồ tiến độ DKT Mastery.
   - *Commit*: `feat(web-study): build 3D FlashcardStudyPage with FSRS interval preview and DKT mastery summary`
-- [ ] **T5.5** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Android] Xây dựng tầng **Offline-first bằng RoomDB** (`AppDatabase`, `FlashcardDao`, `OfflineReviewLogEntity`) + bản cài đặt `LocalFsrsCalculator` trên Android và `WorkManagerSync` tự động đẩy lịch sử vuốt thẻ offline lên Spring Boot khi có mạng.
+- [x] **T5.5** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Android] Xây dựng tầng **Offline-first bằng RoomDB** (`AppDatabase`, `FlashcardDao`, `OfflineReviewLogEntity`) + bản cài đặt `LocalFsrsCalculator` trên Android và `WorkManagerSync` tự động đẩy lịch sử vuốt thẻ offline lên Spring Boot khi có mạng.
   - *Commit*: `feat(android-offline): implement RoomDB offline flashcard storage and WorkManager FSRS sync`
 - [ ] **T5.6** 🟡 `[VỪA — Medium]`: [Android] Xây dựng `FlashcardStudyActivity` với hiệu ứng lật thẻ 3D (`ObjectAnimator`), thao tác vuốt thẻ (Swipe Gesture) hoặc bấm 4 nút đánh giá FSRS.
   - *Commit*: `feat(android-study): build FlashcardStudyActivity with 3D card flip and swipe rating controls`
