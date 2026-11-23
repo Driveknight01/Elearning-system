@@ -108,7 +108,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
 ---
 
 ## Phase 5: Lõi Học tập Cá nhân hóa – Thuật toán FSRS-4.5 & Deep Knowledge Tracing (DKT)
-- [ ] **T5.1** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Cài đặt thuật toán **FSRS-4.5 Scheduler** thuần Java (`FsrsScheduler.java`, `FsrsParameters.java`, `FsrsCardState.java`) tính toán chính xác *Difficulty ($D$)*, *Stability ($S$)*, *Retrievability ($R$)* và khoảng cách thời gian ôn tập cho cả 4 mức đánh giá (`1=Again`, `2=Hard`, `3=Good`, `4=Easy`) kèm Unit Test kiểm chứng công thức.
+- [x] **T5.1** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Cài đặt thuật toán **FSRS-4.5 Scheduler** thuần Java (`FsrsScheduler.java`, `FsrsParameters.java`, `FsrsCardState.java`) tính toán chính xác *Difficulty ($D$)*, *Stability ($S$)*, *Retrievability ($R$)* và khoảng cách thời gian ôn tập cho cả 4 mức đánh giá (`1=Again`, `2=Hard`, `3=Good`, `4=Easy`) kèm Unit Test kiểm chứng công thức.
   - *Commit*: `feat(study-fsrs): implement FSRS-4.5 mathematical scheduler engine in Java with unit tests`
 - [ ] **T5.2** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [AI Service] Xây dựng mạng nơ-ron **PyTorch LSTM cho Deep Knowledge Tracing (DKT)** trong `ai-ml-service/app/dkt/model.py`, kịch bản khởi tạo/huấn luyện trọng số (`train.py`) và endpoint `POST /dkt/predict` nhận chuỗi tương tác $(q_t, a_t)$ trả về xác suất nắm vững $\hat{y} \in [0, 1]^N$ cho từng thẻ.
   - *Commit*: `feat(ai-dkt): implement PyTorch LSTM Deep Knowledge Tracing model and inference endpoint`
