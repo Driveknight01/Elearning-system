@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,6 +27,8 @@ export default function CardPreviewDeck({
   starredCardIds = [],
   togglingStarId = null,
   onToggleStar,
+  onExpand,
+  onStartSortingMode,
   onSelectLearnMode,
   tts,
 }) {
@@ -54,6 +56,12 @@ export default function CardPreviewDeck({
   const [sortMode, setSortMode] = useState('browse');
   const [optionsModalOpen, setOptionsModalOpen] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
+  // Smooth horizontal drag-swipe state (prevents going left past the first card)
+  const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const pointerStartRef = useRef(null);
+  const didDragRef = useRef(false);
 
   const isFlipped = flipCount % 2 === 1;
 
@@ -155,8 +163,8 @@ export default function CardPreviewDeck({
   };
 
   const goPrev = () => {
-    if (displayCards.length <= 1) return;
-    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : displayCards.length - 1));
+    if (displayCards.length <= 1 || safeIndex <= 0) return;
+    setCurrentIndex((prev) => Math.max(0, prev - 1));
     resetToFrontWithSlide('prev');
   };
 
@@ -167,8 +175,67 @@ export default function CardPreviewDeck({
   };
 
   const handleFlip = () => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
     setSkipTransition(false);
     setFlipCount((prev) => prev + 1);
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest('button, a')) return;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY, lockedAxis: null };
+    didDragRef.current = false;
+  };
+
+  const handlePointerMove = (e) => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+
+    if (!start.lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        pointerStartRef.current = null;
+        return;
+      }
+      start.lockedAxis = 'x';
+      didDragRef.current = true;
+      setIsDragging(true);
+    }
+
+    if (start.lockedAxis === 'x') {
+      // Strictly prevent sliding left-to-right past the first card
+      if (safeIndex <= 0 && dx > 0) {
+        setDragX(0);
+      } else {
+        setDragX(dx * 0.68);
+      }
+    }
+  };
+
+  const handlePointerFinish = () => {
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (!start || start.lockedAxis !== 'x') {
+      setIsDragging(false);
+      setDragX(0);
+      return;
+    }
+    const finalDrag = dragX;
+    setIsDragging(false);
+    setDragX(0);
+
+    if (finalDrag < -52 && displayCards.length > 1) {
+      goNext();
+    } else if (finalDrag > 52 && safeIndex > 0) {
+      goPrev();
+    }
+    window.setTimeout(() => {
+      didDragRef.current = false;
+    }, 60);
   };
 
   // Clicking "Hiển thị gợi ý" toggles hint at top-left WITHOUT flipping the card
@@ -210,7 +277,7 @@ export default function CardPreviewDeck({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCard, isFlipped, displayCards.length, fullscreenOpen, sortModalOpen, optionsModalOpen]);
+  }, [activeCard, safeIndex, isFlipped, displayCards.length, fullscreenOpen, sortModalOpen, optionsModalOpen]);
 
   if (!activeCard) {
     return (
@@ -225,19 +292,38 @@ export default function CardPreviewDeck({
   const frontSpeakKey = `deck-${activeCard.id}-front`;
   const backSpeakKey = `deck-${activeCard.id}-back`;
 
+  const statusBannerSlot = cardStatusBanner ? (
+    <div className="bg-[#DCE2FF] dark:bg-[#2E3856] py-2.5 px-4 text-center text-xs font-bold text-[#282E3E] dark:text-white">
+      {cardStatusBanner}
+    </div>
+  ) : (
+    <div className="h-5" />
+  );
+
   return (
     <div className="space-y-4">
-      {/* Horizontal Slide Wrapper + 3D Continuous Circular Flip Card */}
-      <div key={slideKey} className={slideDirection}>
+      {/* Horizontal Slide + Drag-Swipe Wrapper + 3D Continuous Circular Flip Card */}
+      <div
+        key={slideKey}
+        className={slideDirection}
+        style={{
+          transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0) rotate(${dragX * 0.02}deg)` : undefined,
+          transition: isDragging ? 'none' : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
         <div
           role="button"
           tabIndex={0}
           onClick={handleFlip}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerFinish}
+          onPointerCancel={handlePointerFinish}
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleFlip();
           }}
           aria-label="Lật thẻ flashcard"
-          className="perspective-1000 w-full h-[350px] sm:h-[400px] cursor-pointer select-none focus:outline-none"
+          className="perspective-1000 w-full h-[350px] sm:h-[400px] cursor-pointer select-none focus:outline-none touch-pan-y"
         >
           <div
             className={`relative w-full h-full transform-style-3d ${
@@ -322,13 +408,7 @@ export default function CardPreviewDeck({
               </div>
 
               {/* Card Bottom Status Banner (Play / Shuffle) */}
-              {cardStatusBanner ? (
-                <div className="bg-[#DCE2FF] dark:bg-[#2E3856] py-2.5 px-4 text-center text-xs font-bold text-[#282E3E] dark:text-white">
-                  {cardStatusBanner}
-                </div>
-              ) : (
-                <div className="h-5" />
-              )}
+              {statusBannerSlot}
             </div>
 
             {/* BACK FACE */}
@@ -408,13 +488,7 @@ export default function CardPreviewDeck({
                 )}
               </div>
 
-              {cardStatusBanner ? (
-                <div className="bg-[#DCE2FF] dark:bg-[#2E3856] py-2.5 px-4 text-center text-xs font-bold text-[#282E3E] dark:text-white">
-                  {cardStatusBanner}
-                </div>
-              ) : (
-                <div className="h-5" />
-              )}
+              {statusBannerSlot}
             </div>
           </div>
         </div>
@@ -436,9 +510,9 @@ export default function CardPreviewDeck({
           <button
             type="button"
             onClick={goPrev}
-            disabled={displayCards.length <= 1}
+            disabled={displayCards.length <= 1 || safeIndex <= 0}
             aria-label="Thẻ trước"
-            className="w-11 h-11 rounded-full bg-[#F6F7FB] dark:bg-[#202140] hover:bg-[#EDEFFF] dark:hover:bg-[#2E3856] disabled:opacity-40 text-[#586380] dark:text-[#E2E8F0] flex items-center justify-center transition"
+            className="w-11 h-11 rounded-full bg-[#F6F7FB] dark:bg-[#202140] hover:bg-[#EDEFFF] dark:hover:bg-[#2E3856] disabled:opacity-40 disabled:cursor-not-allowed text-[#586380] dark:text-[#E2E8F0] flex items-center justify-center transition"
           >
             <ArrowLeft className="w-4.5 h-4.5" />
           </button>
@@ -502,9 +576,9 @@ export default function CardPreviewDeck({
 
           <button
             type="button"
-            onClick={() => setFullscreenOpen(true)}
-            title="Toàn màn hình"
-            aria-label="Toàn màn hình"
+            onClick={() => (onExpand ? onExpand() : setFullscreenOpen(true))}
+            title="Mở trang học thẻ"
+            aria-label="Mở trang học thẻ"
             className="w-9 h-9 rounded-full text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] flex items-center justify-center transition"
           >
             <Maximize2 className="w-4 h-4" />
@@ -529,7 +603,9 @@ export default function CardPreviewDeck({
         onClose={() => setSortModalOpen(false)}
         onStart={(mode) => {
           setSortMode(mode);
-          if (mode === 'basic' || mode === 'spaced') {
+          if (onStartSortingMode) {
+            onStartSortingMode(mode);
+          } else {
             setFullscreenOpen(true);
           }
         }}

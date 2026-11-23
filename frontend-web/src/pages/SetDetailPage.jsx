@@ -416,9 +416,40 @@ export default function SetDetailPage() {
     }
   };
 
+  const getFlashcardStudyUrl = useCallback(
+    (modeParam) => {
+      const base = shareToken
+        ? `/sets/share/${encodeURIComponent(shareToken)}/flashcards`
+        : `/sets/${setDetail?.id || id}/flashcards`;
+      const params = new URLSearchParams();
+      if (queryToken) params.set('token', queryToken);
+      if (modeParam) params.set('mode', modeParam);
+      const qs = params.toString();
+      return qs ? `${base}?${qs}` : base;
+    },
+    [shareToken, setDetail?.id, id, queryToken]
+  );
+
+  const handleStartSortingMode = useCallback(
+    (modeKey) => {
+      if (modeKey === 'spaced' && !isAuthenticated) {
+        requireAuthOrRedirect('học với chế độ Lặp lại ngắt quãng FSRS-4.5 + DKT');
+        return;
+      }
+      const mappedMode =
+        modeKey === 'spaced' ? 'fsrs' : modeKey === 'basic' ? 'basic' : 'browsing';
+      navigate(getFlashcardStudyUrl(mappedMode));
+    },
+    [isAuthenticated, requireAuthOrRedirect, navigate, getFlashcardStudyUrl]
+  );
+
   const handleSelectStudyMode = (mode) => {
+    if (mode?.key === 'flashcards') {
+      navigate(getFlashcardStudyUrl());
+      return;
+    }
     showToast(
-      `Chế độ "${mode.label}" đang được phát triển ở ${mode.phaseNote}. Hãy trải nghiệm thẻ lật xem trước hoặc câu hỏi mẫu bên dưới nhé!`,
+      `Chế độ "${mode.label}" đang được phát triển ở ${mode.phaseNote}. Hãy trải nghiệm Thẻ ghi nhớ (FSRS + DKT) hoặc câu hỏi mẫu bên dưới nhé!`,
       'info'
     );
   };
@@ -675,6 +706,8 @@ export default function SetDetailPage() {
                   starredCardIds={starredCardIds}
                   togglingStarId={togglingStarId}
                   onToggleStar={handleToggleStarCard}
+                  onExpand={() => navigate(getFlashcardStudyUrl())}
+                  onStartSortingMode={handleStartSortingMode}
                   onSelectLearnMode={() =>
                     handleSelectStudyMode({
                       key: 'learn',

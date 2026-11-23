@@ -9,6 +9,7 @@ import LandingExplorePage from './pages/LandingExplorePage';
 import LibraryPage from './pages/LibraryPage';
 import SetEditorPage from './pages/SetEditorPage';
 import SetDetailPage from './pages/SetDetailPage';
+import FlashcardStudyPage from './pages/FlashcardStudyPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -46,7 +47,9 @@ function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/users/:username" element={<UserProfilePage />} />
       <Route path="/sets/share/:shareToken" element={<SetDetailPage />} />
+      <Route path="/sets/share/:shareToken/flashcards" element={<FlashcardStudyPage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
+      <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
 
       {/* Authenticated Learner / Teacher / Admin Routes */}
       <Route

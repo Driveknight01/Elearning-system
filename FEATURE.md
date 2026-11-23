@@ -116,7 +116,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - API lấy danh sách thẻ cần ôn (`GET /api/v1/study/due-cards` & `/smart-session` kết hợp thẻ đến hạn FSRS + thẻ có xác suất DKT thấp).
   - API ghi nhận kết quả vuốt thẻ (`POST /api/v1/study/review` & `/sync-batch`), cập nhật `user_card_progress`, lưu `learning_logs` và gọi sang Python DKT bất đồng bộ (`@Async`) kèm cơ chế **Fallback** nếu AI Service không phản hồi.
   - *Commit*: `feat(be-study): integrate FSRS review transaction with async DKT mastery prediction and fallback`
-- [ ] **T5.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `FlashcardStudyPage`: hiệu ứng lật thẻ 3D mượt mà, hỗ trợ phím tắt (`Space` lật thẻ, `1-2-3-4` chọn mức nhớ), thanh hiển thị thời gian lặp lại dự kiến trên 4 nút (*Again, Hard, Good, Easy*) và màn hình tổng kết phiên học kèm biểu đồ tiến độ DKT Mastery.
+- [x] **T5.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `FlashcardStudyPage`: hiệu ứng lật thẻ 3D mượt mà, hỗ trợ phím tắt (`Space` lật thẻ, `1-2-3-4` chọn mức nhớ), thanh hiển thị thời gian lặp lại dự kiến trên 4 nút (*Again, Hard, Good, Easy*) và màn hình tổng kết phiên học kèm biểu đồ tiến độ DKT Mastery.
   - *Commit*: `feat(web-study): build 3D FlashcardStudyPage with FSRS interval preview and DKT mastery summary`
 - [ ] **T5.5** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Android] Xây dựng tầng **Offline-first bằng RoomDB** (`AppDatabase`, `FlashcardDao`, `OfflineReviewLogEntity`) + bản cài đặt `LocalFsrsCalculator` trên Android và `WorkManagerSync` tự động đẩy lịch sử vuốt thẻ offline lên Spring Boot khi có mạng.
   - *Commit*: `feat(android-offline): implement RoomDB offline flashcard storage and WorkManager FSRS sync`
