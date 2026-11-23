@@ -112,7 +112,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - *Commit*: `feat(study-fsrs): implement FSRS-4.5 mathematical scheduler engine in Java with unit tests`
 - [x] **T5.2** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [AI Service] Xây dựng mạng nơ-ron **PyTorch LSTM cho Deep Knowledge Tracing (DKT)** trong `ai-ml-service/app/dkt/model.py`, kịch bản khởi tạo/huấn luyện trọng số (`train.py`) và endpoint `POST /dkt/predict` nhận chuỗi tương tác $(q_t, a_t)$ trả về xác suất nắm vững $\hat{y} \in [0, 1]^N$ cho từng thẻ.
   - *Commit*: `feat(ai-dkt): implement PyTorch LSTM Deep Knowledge Tracing model and inference endpoint`
-- [ ] **T5.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng `StudyService` & `StudyController`:
+- [x] **T5.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng `StudyService` & `StudyController`:
   - API lấy danh sách thẻ cần ôn (`GET /api/v1/study/due-cards` & `/smart-session` kết hợp thẻ đến hạn FSRS + thẻ có xác suất DKT thấp).
   - API ghi nhận kết quả vuốt thẻ (`POST /api/v1/study/review` & `/sync-batch`), cập nhật `user_card_progress`, lưu `learning_logs` và gọi sang Python DKT bất đồng bộ (`@Async`) kèm cơ chế **Fallback** nếu AI Service không phản hồi.
   - *Commit*: `feat(be-study): integrate FSRS review transaction with async DKT mastery prediction and fallback`
