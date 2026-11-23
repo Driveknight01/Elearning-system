@@ -7,12 +7,12 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.elearning.smartflash.R;
@@ -99,7 +99,7 @@ public class PreviewDeckAdapter extends RecyclerView.Adapter<PreviewDeckAdapter.
             btnFrontFullscreen = itemView.findViewById(R.id.btn_front_fullscreen);
             btnBackFullscreen = itemView.findViewById(R.id.btn_back_fullscreen);
 
-            float cameraDistance = 16000f * itemView.getResources().getDisplayMetrics().density;
+            float cameraDistance = 12000f * itemView.getResources().getDisplayMetrics().density;
             flipContainer.setCameraDistance(cameraDistance);
             cardFront.setCameraDistance(cameraDistance);
             cardBack.setCameraDistance(cameraDistance);
@@ -118,9 +118,9 @@ public class PreviewDeckAdapter extends RecyclerView.Adapter<PreviewDeckAdapter.
             tvFrontText.setText(!TextUtils.isEmpty(card.getTerm()) ? card.getTerm() : "");
             tvBackText.setText(!TextUtils.isEmpty(card.getDefinition()) ? card.getDefinition() : "");
 
-            boolean showingBack = (flipCount % 2 == 1);
-            flipContainer.setRotationX(flipCount * 180f);
-            cardBack.setRotationX(180f);
+            boolean showingBack = ((Math.abs(flipCount) % 2) == 1);
+            flipContainer.setRotationY(flipCount * 180f);
+            cardBack.setRotationY(180f);
             applyFaceVisibility(showingBack);
 
             View.OnClickListener flipClick = v -> {
@@ -129,7 +129,7 @@ public class PreviewDeckAdapter extends RecyclerView.Adapter<PreviewDeckAdapter.
                 }
                 Integer currentObj = flipCounts.get(position);
                 int currentCount = currentObj != null ? currentObj : 0;
-                int nextCount = currentCount + 1;
+                int nextCount = (currentCount % 2 == 0) ? currentCount + 1 : currentCount - 1;
                 flipCounts.put(position, nextCount);
                 animateContinuousFlip(currentCount * 180f, nextCount * 180f);
             };
@@ -160,6 +160,8 @@ public class PreviewDeckAdapter extends RecyclerView.Adapter<PreviewDeckAdapter.
         }
 
         private void applyFaceVisibility(boolean showBack) {
+            cardFront.setVisibility(View.VISIBLE);
+            cardBack.setVisibility(View.VISIBLE);
             cardFront.setAlpha(showBack ? 0f : 1f);
             cardBack.setAlpha(showBack ? 1f : 0f);
             cardFront.setClickable(!showBack);
@@ -171,29 +173,49 @@ public class PreviewDeckAdapter extends RecyclerView.Adapter<PreviewDeckAdapter.
         }
 
         /**
-         * Continuous 180-degree horizontal-axis flip (rotationX) using hardware layer + alpha swap
-         * so zero layout passes occur mid-animation.
+         * Silky-smooth 180-degree vertical-axis flip (0 -> 180 left-to-right, 180 -> 0 right-to-left)
+         * swapping face alpha once at the 90-degree midpoint with zero mid-animation layout passes.
          */
         private void animateContinuousFlip(float fromAngle, float toAngle) {
+            final boolean targetBack = toAngle > 90f;
+            final boolean[] swapped = {false};
+
+            cardFront.setVisibility(View.VISIBLE);
+            cardBack.setVisibility(View.VISIBLE);
             flipContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            activeAnimator = ValueAnimator.ofFloat(fromAngle, toAngle);
-            activeAnimator.setDuration(380L);
-            activeAnimator.setInterpolator(new FastOutSlowInInterpolator());
+
+            activeAnimator = ValueAnimator.ofFloat(0f, 1f);
+            activeAnimator.setDuration(440L);
+            activeAnimator.setInterpolator(new PathInterpolator(0.35f, 0f, 0.2f, 1f));
             activeAnimator.addUpdateListener(anim -> {
-                float angle = (float) anim.getAnimatedValue();
-                flipContainer.setRotationX(angle);
-                float mod = ((angle % 360f) + 360f) % 360f;
-                applyFaceVisibility(mod >= 90f && mod <= 270f);
+                float fraction = (float) anim.getAnimatedValue();
+                float angle = fromAngle + (toAngle - fromAngle) * fraction;
+                flipContainer.setRotationY(angle);
+
+                float scale = 1f - 0.035f * (float) Math.sin(fraction * Math.PI);
+                flipContainer.setScaleX(scale);
+                flipContainer.setScaleY(scale);
+
+                if (!swapped[0] && fraction >= 0.5f) {
+                    swapped[0] = true;
+                    cardFront.setAlpha(targetBack ? 0f : 1f);
+                    cardBack.setAlpha(targetBack ? 1f : 0f);
+                }
             });
             activeAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    flipContainer.setRotationX(toAngle);
+                    flipContainer.setRotationY(toAngle);
+                    flipContainer.setScaleX(1f);
+                    flipContainer.setScaleY(1f);
                     flipContainer.setLayerType(View.LAYER_TYPE_NONE, null);
+                    applyFaceVisibility(targetBack);
                 }
 
                 @Override
                 public void onAnimationCancel(Animator animation) {
+                    flipContainer.setScaleX(1f);
+                    flipContainer.setScaleY(1f);
                     flipContainer.setLayerType(View.LAYER_TYPE_NONE, null);
                 }
             });

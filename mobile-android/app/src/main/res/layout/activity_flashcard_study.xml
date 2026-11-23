@@ -1,0 +1,1222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/sf_bg_screen"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <!-- Top Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <ImageButton
+                android:id="@+id/btn_study_close"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Đóng"
+                android:src="@drawable/ic_close"
+                app:tint="@color/sf_text_primary" />
+
+            <TextView
+                android:id="@+id/tv_study_counter"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="1 / 20"
+                android:textColor="@color/sf_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btn_study_options"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tùy chọn"
+                android:src="@drawable/ic_settings"
+                app:tint="@color/sf_text_primary" />
+        </LinearLayout>
+
+        <!-- Thin Gray Progress Bar (Browsing & Basic sorting) -->
+        <ProgressBar
+            android:id="@+id/pb_study_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3.5dp"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="@color/sf_stroke_card"
+            android:progressTint="@color/sf_text_secondary" />
+
+        <!-- Thick Segmented Pill Progress Bar (Spaced repetition FSRS-4.5) -->
+        <com.elearning.smartflash.ui.study.FsrsSegmentedProgressView
+            android:id="@+id/pb_fsrs_segmented"
+            android:layout_width="match_parent"
+            android:layout_height="14dp"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
+            android:visibility="gone" />
+
+        <!-- Orange / Green Edge-Flush Counter Badges Row (Basic sorting) -->
+        <LinearLayout
+            android:id="@+id/ll_study_badges_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="14dp"
+            android:paddingBottom="6dp">
+
+            <TextView
+                android:id="@+id/tv_badge_learning"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_study_badge_learning_idle"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:minWidth="56dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="0"
+                android:textColor="#D97736"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/tv_badge_known"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_study_badge_known_idle"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:minWidth="56dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="0"
+                android:textColor="#22A874"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Center Stage (higher elevation so dragged card floats freely above top/bottom bars) -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="4dp">
+
+            <!-- 1. Active Swipeable & Vertically Flippable Deck -->
+            <FrameLayout
+                android:id="@+id/fl_study_deck_stage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="10dp">
+
+                <!-- Underlay Next Card (strictly behind active card: elevation 0dp) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_next_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="1"
+                    android:elevation="0dp"
+                    android:scaleX="0.95"
+                    android:scaleY="0.95"
+                    app:cardBackgroundColor="@color/sf_bg_surface"
+                    app:cardCornerRadius="36dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/sf_stroke_card"
+                    app:strokeWidth="1.5dp">
+
+                    <TextView
+                        android:id="@+id/tv_next_preview_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:alpha="0.85"
+                        android:gravity="center"
+                        android:paddingHorizontal="28dp"
+                        android:textColor="@color/sf_text_primary"
+                        android:textSize="24sp" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Active Card Wrapper (drag translation & Z-tilt only; 3D Y-flip lives on inner fl_flip_card) -->
+                <FrameLayout
+                    android:id="@+id/fl_active_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:elevation="6dp">
+
+                    <FrameLayout
+                        android:id="@+id/fl_flip_card"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+
+                    <!-- FRONT FACE -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_face_front"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        app:cardBackgroundColor="@color/sf_bg_surface"
+                        app:cardCornerRadius="36dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/sf_stroke_card"
+                        app:strokeWidth="1.5dp">
+
+                        <RelativeLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:padding="20dp">
+
+                            <ImageButton
+                                android:id="@+id/btn_front_speak"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:layout_alignParentStart="true"
+                                android:layout_alignParentTop="true"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Phát âm"
+                                android:src="@drawable/ic_volume_up"
+                                app:tint="@color/sf_text_secondary" />
+
+                            <TextView
+                                android:id="@+id/tv_front_fsrs_badge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="26dp"
+                                android:layout_alignParentTop="true"
+                                android:layout_centerHorizontal="true"
+                                android:layout_marginTop="7dp"
+                                android:background="@drawable/bg_fsrs_card_state_pill"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center"
+                                android:paddingHorizontal="14dp"
+                                android:text="Mới"
+                                android:textColor="@color/sf_text_primary"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <ImageButton
+                                android:id="@+id/btn_front_star"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:layout_alignParentTop="true"
+                                android:layout_alignParentEnd="true"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Gắn sao"
+                                android:src="@drawable/ic_star_outline"
+                                app:tint="@color/sf_text_secondary" />
+
+                            <LinearLayout
+                                android:id="@+id/ll_front_content"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_centerInParent="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="12dp">
+
+                                <ImageView
+                                    android:id="@+id/iv_front_image"
+                                    android:layout_width="160dp"
+                                    android:layout_height="110dp"
+                                    android:layout_marginBottom="14dp"
+                                    android:contentDescription="Ảnh minh họa"
+                                    android:scaleType="centerCrop"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tv_front_text"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:breakStrategy="balanced"
+                                    android:fontFamily="sans-serif"
+                                    android:gravity="center"
+                                    android:lineSpacingMultiplier="1.2"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="26sp" />
+
+                                <TextView
+                                    android:id="@+id/tv_front_hint"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:gravity="center"
+                                    android:textColor="@color/sf_text_secondary"
+                                    android:textSize="14sp"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+
+                            <!-- Swipe Intent Overlay (Basic sorting & FSRS 4-zone) -->
+                            <LinearLayout
+                                android:id="@+id/ll_front_swipe_overlay"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_centerInParent="true"
+                                android:alpha="0"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingBottom="36dp">
+
+                                <ImageView
+                                    android:id="@+id/iv_front_swipe_icon"
+                                    android:layout_width="32dp"
+                                    android:layout_height="32dp"
+                                    android:layout_marginBottom="8dp"
+                                    android:contentDescription="Trạng thái"
+                                    android:src="@drawable/ic_fsrs_check_circle"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tv_front_swipe_overlay"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="Đang học"
+                                    android:textSize="26sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_front_swipe_sub"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+                        </RelativeLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- BACK FACE -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_face_back"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:alpha="0"
+                        android:visibility="invisible"
+                        app:cardBackgroundColor="@color/sf_bg_surface"
+                        app:cardCornerRadius="36dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/sf_stroke_card"
+                        app:strokeWidth="1.5dp">
+
+                        <RelativeLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:padding="20dp">
+
+                            <ImageButton
+                                android:id="@+id/btn_back_speak"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:layout_alignParentStart="true"
+                                android:layout_alignParentTop="true"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Phát âm"
+                                android:src="@drawable/ic_volume_up"
+                                app:tint="@color/sf_text_secondary" />
+
+                            <ImageButton
+                                android:id="@+id/btn_back_star"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:layout_alignParentTop="true"
+                                android:layout_alignParentEnd="true"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Gắn sao"
+                                android:src="@drawable/ic_star_outline"
+                                app:tint="@color/sf_text_secondary" />
+
+                            <LinearLayout
+                                android:id="@+id/ll_back_content"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_centerInParent="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="12dp">
+
+                                <ImageView
+                                    android:id="@+id/iv_back_image"
+                                    android:layout_width="160dp"
+                                    android:layout_height="110dp"
+                                    android:layout_marginBottom="14dp"
+                                    android:contentDescription="Ảnh minh họa"
+                                    android:scaleType="centerCrop"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tv_back_text"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:breakStrategy="balanced"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:gravity="center"
+                                    android:lineSpacingMultiplier="1.2"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="24sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/ll_back_swipe_overlay"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_centerInParent="true"
+                                android:alpha="0"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingBottom="36dp">
+
+                                <ImageView
+                                    android:id="@+id/iv_back_swipe_icon"
+                                    android:layout_width="32dp"
+                                    android:layout_height="32dp"
+                                    android:layout_marginBottom="8dp"
+                                    android:contentDescription="Trạng thái"
+                                    android:src="@drawable/ic_fsrs_check_circle"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tv_back_swipe_overlay"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="Đã thuộc"
+                                    android:textSize="26sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_back_swipe_sub"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+                        </RelativeLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
+                </FrameLayout>
+            </FrameLayout>
+
+            <!-- 2. 30% Milestone Break View (Image 3) -->
+            <LinearLayout
+                android:id="@+id/ll_study_milestone_break"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="32dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:contentDescription="Chế độ Học"
+                    android:src="@drawable/ic_learn_break" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Vượt qua trí nhớ ngắn hạn"
+                    android:textColor="@color/sf_text_primary"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.25"
+                    android:text="98% học viên hiểu sâu bài học hơn khi luyện tập kết hợp cùng chế độ Học (Learn)"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_break_not_now"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/sf_bg_btn_soft"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Để sau"
+                        android:textAllCaps="false"
+                        android:textColor="@color/sf_btn_soft_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="999dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_break_try_learn"
+                        android:layout_width="0dp"
+                        android:layout_height="50dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/quizlet_blue"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Thử học"
+                        android:textAllCaps="false"
+                        android:textColor="@color/white"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="999dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 3. Summary View for Basic Sorting / Browsing / FSRS (Images 6 & 7) -->
+            <ScrollView
+                android:id="@+id/sv_study_summary"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="24dp"
+                    android:paddingTop="38dp"
+                    android:paddingBottom="26dp">
+
+                    <!-- Headline + Illustration -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_summary_headline"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:lineSpacingMultiplier="1.15"
+                            android:paddingEnd="12dp"
+                            android:text="Làm tốt lắm! Tiếp tục tập trung vào các thẻ bạn chưa thuộc."
+                            android:textColor="@color/sf_text_primary"
+                            android:textSize="21sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/iv_summary_art"
+                            android:layout_width="86dp"
+                            android:layout_height="86dp"
+                            android:contentDescription="Hoàn thành"
+                            android:src="@drawable/ic_summary_basic_art" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="36dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Tiến độ của bạn"
+                        android:textColor="@color/sf_text_secondary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <!-- Ring + Stats Pills Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:layout_width="116dp"
+                            android:layout_height="116dp">
+
+                            <com.elearning.smartflash.ui.study.StudyProgressRingView
+                                android:id="@+id/ring_summary_progress"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent" />
+
+                            <TextView
+                                android:id="@+id/tv_summary_percent"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="60%"
+                                android:textColor="@color/sf_text_primary"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:id="@+id/iv_browsing_done_check"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Hoàn thành"
+                                android:src="@drawable/ic_check_mint"
+                                android:visibility="gone" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="24dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:id="@+id/row_pill_known"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_summary_pill_known"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="16dp">
+
+                                <TextView
+                                    android:id="@+id/tv_pill_known_label"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="Đã thuộc"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_pill_known_count"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="0"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/row_pill_learning"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:layout_marginTop="8dp"
+                                android:background="@drawable/bg_summary_pill_learning"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="16dp">
+
+                                <TextView
+                                    android:id="@+id/tv_pill_learning_label"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="Đang học"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_pill_learning_count"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="0"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/row_pill_left"
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:layout_marginTop="8dp"
+                                android:background="@drawable/bg_summary_pill_left"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="16dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="Còn lại"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_pill_left_count"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="0"
+                                    android:textColor="@color/sf_text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Optional FSRS + DKT Mastery Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_fsrs_dkt_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:visibility="gone"
+                        app:cardBackgroundColor="@color/sf_bg_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/sf_stroke_card"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="Phân tích FSRS-4.5 &amp; DKT Mastery"
+                                android:textColor="@color/sf_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_fsrs_dkt_stats"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:lineSpacingMultiplier="1.25"
+                                android:textColor="@color/sf_text_secondary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Back to last question link -->
+                    <TextView
+                        android:id="@+id/btn_summary_back_last"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="34dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:text="Quay lại thẻ cuối"
+                        android:textColor="@color/quizlet_blue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:minHeight="16dp" />
+
+                    <!-- Practice in Learn -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_summary_practice_learn"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:backgroundTint="@color/quizlet_blue"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Ôn tập trong chế độ Học"
+                        android:textAllCaps="false"
+                        android:textColor="@color/white"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="999dp"
+                        app:icon="@drawable/ic_mode_learn"
+                        app:iconGravity="textStart"
+                        app:iconTint="@color/white" />
+
+                    <!-- Keep reviewing terms (only if still learning > 0) -->
+                    <TextView
+                        android:id="@+id/btn_summary_keep_reviewing"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="16dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="Tiếp tục ôn các thẻ chưa thuộc"
+                        android:textColor="@color/sf_text_secondary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <!-- Restart Flashcards -->
+                    <TextView
+                        android:id="@+id/btn_summary_restart"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="10dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="Học lại từ đầu"
+                        android:textColor="@color/quizlet_blue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- 3B. Dedicated Spaced Repetition Summary Screen (matches user screenshot) -->
+            <ScrollView
+                android:id="@+id/sv_fsrs_summary"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="24dp"
+                    android:paddingTop="24dp"
+                    android:paddingBottom="32dp">
+
+                    <TextView
+                        android:id="@+id/tv_fsrs_summary_headline"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.15"
+                        android:text="Xong rồi! Bạn đã hoàn thành các thẻ hôm nay"
+                        android:textColor="@color/sf_text_primary"
+                        android:textSize="25sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_fsrs_summary_subtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:text="Vào Tùy chọn để đặt giới hạn thẻ hàng ngày"
+                        android:textColor="@color/sf_text_secondary"
+                        android:textSize="13.5sp" />
+
+                    <!-- Two Split Rounded Stat Cards (Terms left / Completed) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="28dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fsrs_stat_left"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="22dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="Còn lại"
+                                android:textColor="#9C1FB2"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_fsrs_summary_left_count"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="0"
+                                android:textColor="#9C1FB2"
+                                android:textSize="28sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_fsrs_stat_right"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="22dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="Đã hoàn thành"
+                                android:textColor="#148658"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_fsrs_summary_completed_count"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="20"
+                                android:textColor="#148658"
+                                android:textSize="28sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Practice in Learn Elevated Action Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_fsrs_practice_learn"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="34dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/sf_bg_surface"
+                        app:cardCornerRadius="26dp"
+                        app:cardElevation="3dp"
+                        app:cardPreventCornerOverlap="false"
+                        app:strokeColor="@color/sf_divider"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="20dp"
+                            android:paddingVertical="24dp">
+
+                            <FrameLayout
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_fsrs_learn_icon_box">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_fsrs_learn_badge" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginHorizontal="16dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:fontFamily="sans-serif-medium"
+                                android:maxLines="1"
+                                android:text="Luyện với chế độ Học"
+                                android:textColor="@color/sf_text_primary"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="60dp"
+                                android:layout_height="40dp"
+                                android:background="@drawable/bg_fsrs_arrow_pill">
+
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_arrow_forward"
+                                    app:tint="@color/quizlet_blue" />
+                            </FrameLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- 4. Loading overlay -->
+            <LinearLayout
+                android:id="@+id/ll_study_loading"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:layout_width="38dp"
+                    android:layout_height="38dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Đang chuẩn bị phiên học FSRS..."
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- FSRS Segmented 4-Button Rating Bar matching Images 2-6 -->
+        <LinearLayout
+            android:id="@+id/ll_fsrs_rating_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="18dp"
+            android:visibility="gone">
+
+            <!-- Single Pill Container with 4 Touch Segments -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_fsrs_again"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_fsrs_seg_left"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Lặp lại"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="2dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/sf_bg_screen" />
+
+                <TextView
+                    android:id="@+id/btn_fsrs_hard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_fsrs_seg_mid"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Khó"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="2dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/sf_bg_screen" />
+
+                <TextView
+                    android:id="@+id/btn_fsrs_good"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_fsrs_seg_mid"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Tạm ổn"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="2dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/sf_bg_screen" />
+
+                <TextView
+                    android:id="@+id/btn_fsrs_easy"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_fsrs_seg_right"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Dễ"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Interval Labels Underneath Each Button -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_fsrs_interval_again"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="1 phút"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_fsrs_interval_hard"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="5 phút"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_fsrs_interval_good"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="10 phút"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_fsrs_interval_easy"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="14 ngày"
+                    android:textColor="@color/sf_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Bottom Undo + Hint + Play Bar (Images 1, 5, 8) -->
+        <LinearLayout
+            android:id="@+id/ll_study_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="24dp"
+            android:paddingBottom="8dp">
+
+            <ImageButton
+                android:id="@+id/btn_study_undo"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Hoàn tác / Thẻ trước"
+                android:src="@drawable/ic_undo"
+                app:tint="@color/sf_text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_study_status_hint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text=""
+                android:textColor="@color/sf_hint_light"
+                android:textSize="12sp"
+                android:visibility="invisible" />
+
+            <ImageButton
+                android:id="@+id/btn_study_autoplay"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tự động phát"
+                android:src="@drawable/ic_play_arrow"
+                app:tint="@color/sf_text_primary" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Confetti overlay on completion -->
+    <com.elearning.smartflash.ui.study.ConfettiOverlayView
+        android:id="@+id/confetti_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+</FrameLayout>

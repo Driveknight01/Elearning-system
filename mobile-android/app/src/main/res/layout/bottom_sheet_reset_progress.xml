@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:paddingHorizontal="14dp"
+    android:paddingBottom="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_floating_modal_white"
+        android:elevation="8dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="30dp"
+        android:paddingBottom="22dp">
+
+        <TextView
+            android:id="@+id/tv_reset_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.15"
+            android:text="Đặt lại tiến độ lặp lại\nngắt quãng?"
+            android:textColor="@color/sf_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_reset_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.3"
+            android:text="Thao tác này sẽ xóa toàn bộ tiến độ hiện tại. Bạn có chắc chắn muốn thực hiện không?"
+            android:textColor="@color/sf_text_secondary"
+            android:textSize="14.5sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_reset_confirm"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="24dp"
+            android:backgroundTint="#BA0C26"
+            android:fontFamily="sans-serif-medium"
+            android:text="Đặt lại tiến độ"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="15.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="999dp"
+            app:elevation="0dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_reset_cancel"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/sf_bg_surface_alt"
+            android:fontFamily="sans-serif-medium"
+            android:text="Hủy"
+            android:textAllCaps="false"
+            android:textColor="@color/sf_text_secondary"
+            android:textSize="15.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="999dp"
+            app:elevation="0dp" />
+    </LinearLayout>
+</FrameLayout>

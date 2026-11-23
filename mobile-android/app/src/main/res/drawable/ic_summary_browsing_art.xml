@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="84dp"
+    android:viewportWidth="84"
+    android:viewportHeight="84">
+    <!-- Ribbon path -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,18c10,-6 22,-4 16,6s-14,8 -8,18c4,6 14,6 18,2"
+        android:strokeWidth="5"
+        android:strokeColor="#5EEAD4"
+        android:strokeLineCap="round" />
+    <!-- Graduation cap -->
+    <path
+        android:fillColor="#4255FF"
+        android:pathData="M52,32l24,10 -24,10 -24,-10z" />
+    <path
+        android:fillColor="#2E3856"
+        android:pathData="M38,47v11c0,4 6,7 14,7s14,-3 14,-7V47l-14,6z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M72,44v14"
+        android:strokeWidth="2.8"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M72,60m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <!-- Confetti accents -->
+    <path android:fillColor="#FF7828" android:pathData="M14,26h7v4h-7z" />
+    <path android:fillColor="#FFD166" android:pathData="M22,56l6,4 -4,5 -6,-4z" />
+    <path android:fillColor="#A855F7" android:pathData="M62,16l6,3 -3,5 -6,-3z" />
+</vector>

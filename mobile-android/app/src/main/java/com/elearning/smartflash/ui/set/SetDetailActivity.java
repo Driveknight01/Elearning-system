@@ -38,9 +38,11 @@ import com.elearning.smartflash.data.remote.dto.PageResponseDto;
 import com.elearning.smartflash.data.remote.dto.SetSummaryDto;
 import com.elearning.smartflash.databinding.ActivitySetDetailBinding;
 import com.elearning.smartflash.ui.folder.CreateFolderActivity;
+import com.elearning.smartflash.ui.study.FlashcardStudyActivity;
 import com.elearning.smartflash.util.TtsHelper;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.Gson;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -693,24 +695,27 @@ public class SetDetailActivity extends AppCompatActivity
 
     @Override
     public void onOpenFullscreen(int position, boolean showingDefinition) {
-        if (displayCards.isEmpty()) return;
-        String termLang = currentSet != null ? currentSet.getTermLang() : "en";
-        String defLang = currentSet != null ? currentSet.getDefLang() : "vi";
-        FullscreenFlashcardDialog dialog = new FullscreenFlashcardDialog(
-                this,
-                displayCards,
-                position,
-                showingDefinition,
-                termLang,
-                defLang,
-                ttsHelper,
-                (notStudied, learning, known) -> {
-                    int total = displayCards.size();
-                    binding.progressNotStudied.setProgress(notStudied, total);
-                    binding.progressLearning.setProgress(learning, total);
-                    binding.progressMastered.setProgress(known, total);
-                }
-        );
-        dialog.show();
+        if (currentSet == null || displayCards.isEmpty()) return;
+        Intent intent = new Intent(this, FlashcardStudyActivity.class);
+        if (currentSet.getId() != null) {
+            intent.putExtra(FlashcardStudyActivity.EXTRA_SET_ID, currentSet.getId());
+        }
+        String shareToken = getIntent().getStringExtra(EXTRA_SHARE_TOKEN);
+        if (TextUtils.isEmpty(shareToken)) {
+            shareToken = currentSet.getShareToken();
+        }
+        intent.putExtra(FlashcardStudyActivity.EXTRA_SHARE_TOKEN, shareToken);
+        intent.putExtra(FlashcardStudyActivity.EXTRA_SET_DETAIL_JSON, new Gson().toJson(currentSet));
+        long[] starredArr = new long[starredIds.size()];
+        int idx = 0;
+        for (Long sid : starredIds) {
+            if (sid != null) {
+                starredArr[idx++] = sid;
+            }
+        }
+        intent.putExtra(FlashcardStudyActivity.EXTRA_STARRED_IDS, starredArr);
+        intent.putExtra(FlashcardStudyActivity.EXTRA_START_INDEX, Math.max(0, position));
+        intent.putExtra(FlashcardStudyActivity.EXTRA_START_SHOWING_DEF, showingDefinition);
+        startActivity(intent);
     }
 }

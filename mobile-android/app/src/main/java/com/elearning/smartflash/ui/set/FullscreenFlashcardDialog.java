@@ -321,8 +321,8 @@ public class FullscreenFlashcardDialog extends Dialog {
         tvFrontText.setText(!TextUtils.isEmpty(card.getTerm()) ? card.getTerm() : "");
         tvBackText.setText(!TextUtils.isEmpty(card.getDefinition()) ? card.getDefinition() : "");
 
-        flCard.setRotationX(flipCount * 180f);
-        cardBack.setRotationX(180f);
+        flCard.setRotationY(flipCount * 180f);
+        cardBack.setRotationY(180f);
         applyFaceAlpha(flipCount % 2 == 1);
 
         if (autoTts) {
@@ -333,7 +333,7 @@ public class FullscreenFlashcardDialog extends Dialog {
     private void flipCard() {
         if (flipAnimator != null && flipAnimator.isRunning()) return;
         int prev = flipCount;
-        flipCount++;
+        flipCount = (prev % 2 == 0) ? prev + 1 : prev - 1;
         float from = prev * 180f;
         float to = flipCount * 180f;
 
@@ -343,14 +343,14 @@ public class FullscreenFlashcardDialog extends Dialog {
         flipAnimator.setInterpolator(new FastOutSlowInInterpolator());
         flipAnimator.addUpdateListener(anim -> {
             float angle = (float) anim.getAnimatedValue();
-            flCard.setRotationX(angle);
+            flCard.setRotationY(angle);
             float mod = ((angle % 360f) + 360f) % 360f;
             applyFaceAlpha(mod >= 90f && mod <= 270f);
         });
         flipAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                flCard.setRotationX(to);
+                flCard.setRotationY(to);
                 flCard.setLayerType(View.LAYER_TYPE_NONE, null);
                 if (autoTts) speakVisibleSide();
             }

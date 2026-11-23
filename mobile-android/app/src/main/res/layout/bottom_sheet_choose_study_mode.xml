@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:paddingHorizontal="14dp"
+    android:paddingBottom="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_floating_modal_white"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="20dp">
+
+        <!-- Header matching Image 1: Back Arrow + Centered 2-line Title -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp">
+
+            <ImageButton
+                android:id="@+id/btn_mode_sheet_back"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Quay lại"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/sf_text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_mode_sheet_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.12"
+                android:paddingHorizontal="42dp"
+                android:text="Chọn phương pháp\nhọc của bạn"
+                android:textColor="@color/sf_text_primary"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+        </RelativeLayout>
+
+        <!-- Option 1: Duyệt thẻ -->
+        <LinearLayout
+            android:id="@+id/card_mode_browsing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_study_mode_card_normal"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="15dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="Duyệt thẻ"
+                android:textColor="@color/sf_text_primary"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif"
+                android:lineSpacingMultiplier="1.2"
+                android:text="Xem qua toàn bộ thẻ trước khi học, không áp lực phân loại."
+                android:textColor="@color/sf_text_secondary"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <!-- Option 2: Phân loại cơ bản -->
+        <LinearLayout
+            android:id="@+id/card_mode_basic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_study_mode_card_selected"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="15dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="Phân loại cơ bản"
+                android:textColor="@color/sf_text_primary"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif"
+                android:lineSpacingMultiplier="1.2"
+                android:text="Phân loại thẻ truyền thống. Phù hợp học từ mới và ôn gấp."
+                android:textColor="@color/sf_text_secondary"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <!-- Option 3: Lặp lại ngắt quãng -->
+        <LinearLayout
+            android:id="@+id/card_mode_fsrs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_study_mode_card_normal"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="15dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="Lặp lại ngắt quãng"
+                android:textColor="@color/sf_text_primary"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif"
+                android:lineSpacingMultiplier="1.2"
+                android:text="Lập lịch khoa học FSRS. Tối ưu ghi nhớ dài hạn và tiết kiệm thời gian."
+                android:textColor="@color/sf_text_secondary"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_mode_sheet_start"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="18dp"
+            android:backgroundTint="@color/quizlet_blue"
+            android:fontFamily="sans-serif-medium"
+            android:text="Lưu"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="15.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="999dp" />
+
+    </LinearLayout>
+</FrameLayout>

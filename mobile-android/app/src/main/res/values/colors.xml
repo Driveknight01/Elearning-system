@@ -47,4 +47,9 @@
     <color name="sf_hint_light">#B8BFC9</color>
     <color name="sf_bg_folder_input">#F7F8FC</color>
     <color name="sf_stroke_card_strong">#B8C0D2</color>
+
+    <!-- Summary stat pill tokens -->
+    <color name="sf_summary_pill_known_bg">#C7F7E3</color>
+    <color name="sf_summary_pill_learning_bg">#FDE4CC</color>
+    <color name="sf_summary_pill_left_bg">#E5E7F0</color>
 </resources>
