@@ -131,16 +131,22 @@
 - **T5.1 — Hoàn thành FSRS-4.5 Mathematical Scheduler Engine thuần Java (`backend-springboot`)**:
   - Tạo gói `com.elearning.module.study.fsrs` thuần Java (không phụ thuộc Spring, thread-safe): [FsrsState.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsState.java) (`0=NEW`, `1=LEARNING`, `2=REVIEW`, `3=RELEARNING`), [FsrsRating.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsRating.java) (`1=AGAIN`, `2=HARD`, `3=GOOD`, `4=EASY`, `isCorrect()`), [FsrsParameters.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsParameters.java) (17 trọng số mặc định chuẩn FSRS-4.5, `DECAY=-0.5`, `FACTOR=19/81`), [FsrsCardState.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsCardState.java), [FsrsReviewResult.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsReviewResult.java), và [FsrsScheduler.java](file:///D:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/study/fsrs/FsrsScheduler.java) (tính $D$, $S$, $R$, `nextInterval`, `previewAllRatings` & `review` cho toàn bộ máy trạng thái).
   - Viết bộ Unit Test [FsrsSchedulerTest.java](file:///D:/Elearning-system/backend-springboot/src/test/java/com/elearning/module/study/fsrs/FsrsSchedulerTest.java) kiểm chứng chính xác công thức toán học (đối chiếu độc lập tới sai số $10^{-6}$), vòng đời đầy đủ và các edge case (pass **9/9 tests**).
+- **T5.2 — Hoàn thành PyTorch LSTM Deep Knowledge Tracing (DKT) Model, Training Pipeline & Inference Endpoint (`ai-ml-service`)**:
+  - Tạo [schemas.py](file:///D:/Elearning-system/ai-ml-service/app/dkt/schemas.py) (`DktInteraction`, `DktPredictRequest`, `DktPredictResponse`, `DktModelInfoResponse` khớp `dkt_knowledge_states` & `ai_model_versions`), [model.py](file:///D:/Elearning-system/ai-ml-service/app/dkt/model.py) (`DktLstmModel` PyTorch LSTM theo chuẩn Piech et al. 2015: `num_skills=64`, `embed_dim=64`, `hidden_dim=128`), [train.py](file:///D:/Elearning-system/ai-ml-service/app/dkt/train.py) (Synthetic IRT + Dynamic Forgetting Learner Simulator & CSV loader cho `learning_logs`, đánh giá ROC-AUC thuần NumPy), [service.py](file:///D:/Elearning-system/ai-ml-service/app/dkt/service.py) (ánh xạ `card_id`/`concept_tag` bất kỳ không tràn chỉ số, tính `overall_mastery`, `weak_card_ids`, `inference_time_ms`) và cập nhật [router.py](file:///D:/Elearning-system/ai-ml-service/app/dkt/router.py) (`POST /dkt/predict`, `GET /dkt/model-info`), [config.py](file:///D:/Elearning-system/ai-ml-service/app/core/config.py), [.env.example](file:///D:/Elearning-system/ai-ml-service/.env.example).
+  - Pre-train thành công trọng số [dkt_lstm_v1.pt](file:///D:/Elearning-system/ai-ml-service/app/dkt/weights/dkt_lstm_v1.pt) (`467 KB`, **ROC-AUC = 0.8398**, `val_loss = 0.4532`, `191,391` mẫu tương tác) và viết [test_dkt.py](file:///D:/Elearning-system/ai-ml-service/test_dkt.py) (toàn bộ `pytest` pass **19/19 tests**).
 
 ### 🔄 Đang thực hiện (In Progress)
-- Đang triển khai **Phase 5 (`T5.1` → `T5.6`, thực hiện trước Phase 4 theo yêu cầu)** trên nhánh `feat/phase-5-fsrs-dkt`. Đã hoàn thành **T5.1**.
+- Đang triển khai **Phase 5 (`T5.1` → `T5.6`, thực hiện trước Phase 4 theo yêu cầu)** trên nhánh `feat/phase-5-fsrs-dkt`. Đã hoàn thành **T5.1, T5.2**.
 
 ### ⏭️ Kế tiếp (Next Up)
-- [ ] **T5.2** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [AI Service] Xây dựng mạng nơ-ron **PyTorch LSTM cho Deep Knowledge Tracing (DKT)** trong `ai-ml-service/app/dkt/model.py`, kịch bản khởi tạo/huấn luyện trọng số (`train.py`) và endpoint `POST /dkt/predict` nhận chuỗi tương tác $(q_t, a_t)$ trả về xác suất nắm vững $\hat{y} \in [0, 1]^N$ cho từng thẻ.
+- [ ] **T5.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng `StudyService` & `StudyController` (`GET /api/v1/study/due-cards`, `/smart-session`, `POST /api/v1/study/review`, `/sync-batch`) tích hợp FSRS-4.5 đồng bộ + gọi Python DKT bất đồng bộ (`@Async`) kèm cơ chế Fallback.
 
 ---
 
 ## 3. CHANGELOG (Nhật ký theo từng buổi làm việc)
+
+### [2026-11-23] — Buổi 7 (Cập nhật lần 2): Hoàn thành T5.2 (PyTorch LSTM DKT Model, Training Pipeline & `/dkt/predict`)
+- Hoàn thành **T5.2** trên nhánh `feat/phase-5-fsrs-dkt`: Xây dựng `app/dkt/` (`schemas.py`, `model.py`, `train.py`, `service.py`, `router.py`), huấn luyện sinh trọng số `app/dkt/weights/dkt_lstm_v1.pt` (467 KB, `best_val_auc=0.8398`, `val_loss=0.4532`, `191,391` mẫu) và viết `test_dkt.py`. Kiểm chứng `pytest -v test_main.py test_dkt.py test_ocr.py`: **19/19 PASSED**.
 
 ### [2026-11-23] — Buổi 7: Hoàn thành T5.1 (FSRS-4.5 Mathematical Scheduler Engine thuần Java & Unit Tests)
 - Thay đổi kế hoạch: triển khai **Phase 5 (FSRS-4.5 & DKT)** trước Phase 4 trên nhánh `feat/phase-5-fsrs-dkt`.

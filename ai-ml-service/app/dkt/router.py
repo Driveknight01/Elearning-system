@@ -1,42 +1,25 @@
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
-from typing import List, Dict
+
+from app.dkt.schemas import (
+    DktModelInfoResponse,
+    DktPredictRequest,
+    DktPredictResponse,
+)
+from app.dkt.service import dkt_service
 
 router = APIRouter(prefix="/dkt", tags=["Deep Knowledge Tracing"])
 
 
-class DktInteraction(BaseModel):
-    card_id: int = Field(..., description="ID của thẻ flashcard")
-    is_correct: bool = Field(..., description="Kết quả trả lời: True nếu nhớ, False nếu quên")
-
-
-class DktPredictRequest(BaseModel):
-    user_id: int
-    set_id: int
-    history: List[DktInteraction] = Field(default_factory=list)
-
-
-class DktPredictResponse(BaseModel):
-    user_id: int
-    set_id: int
-    mastery_scores: Dict[int, float] = Field(
-        default_factory=dict,
-        description="Xác suất làm đúng (0.0 - 1.0) cho từng thẻ",
-    )
-    model_version: str = "dkt-lstm-v1-skeleton"
-
-
 @router.post("/predict", response_model=DktPredictResponse)
-async def predict_mastery(request: DktPredictRequest):
+async def predict_mastery(request: DktPredictRequest) -> DktPredictResponse:
     """
-    Endpoint dự đoán độ thành thạo kiến thức (DKT).
-    Sẽ được hoàn thiện ở task T5.2 bằng PyTorch LSTM.
+    Suy luận xác suất nắm vững kiến thức y_hat ∈ [0, 1] cho từng thẻ flashcard
+    bằng mô hình PyTorch LSTM Deep Knowledge Tracing (DKT).
     """
-    # Placeholder trả về xác suất mặc định cho skeleton
-    scores = {item.card_id: 0.85 if item.is_correct else 0.40 for item in request.history}
-    return DktPredictResponse(
-        user_id=request.user_id,
-        set_id=request.set_id,
-        mastery_scores=scores,
-        model_version="dkt-lstm-v1-skeleton",
-    )
+    return dkt_service.predict(request)
+
+
+@router.get("/model-info", response_model=DktModelInfoResponse)
+async def get_model_info() -> DktModelInfoResponse:
+    """Trả về thông tin phiên bản, kiến trúc và chỉ số AUC/Loss của mô hình DKT hiện tại."""
+    return dkt_service.get_model_info()

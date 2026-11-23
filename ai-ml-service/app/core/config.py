@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     TESSERACT_CMD: str = "tesseract"
     OCR_MAX_IMAGE_BYTES: int = 10 * 1024 * 1024  # 10 MB
 
+    # DKT (Deep Knowledge Tracing - PyTorch LSTM) Config
+    DKT_WEIGHTS_PATH: str = "app/dkt/weights/dkt_lstm_v1.pt"
+    DKT_MAX_SEQ_LEN: int = 200
+    DKT_WEAK_THRESHOLD: float = 0.60
+
     # LLM Config
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
