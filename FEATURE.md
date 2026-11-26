@@ -126,13 +126,13 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
 ---
 
 ## Phase 6: Học qua Kiểm tra, Bộ Minigames Chuẩn Quizlet & Đấu trường Live (WebSocket)
-- [ ] **T6.1** 🟡 `[VỪA — Medium]`: [BE] Xây dựng `AssessmentService` (`GET /api/v1/assessments/generate-test`, `POST /api/v1/assessments/submit-test`): thuật toán `DistractorGenerator` chọn 3 đáp án nhiễu thông minh cùng bộ thẻ cho câu hỏi trắc nghiệm 4 đáp án, kết hợp chế độ **Adaptive Learn** (chuyển từ trắc nghiệm sang tự luận gõ từ khi chỉ số DKT Mastery $\ge 0.75$).
+- [x] **T6.1** 🟡 `[VỪA — Medium]`: [BE] Xây dựng `AssessmentService` (`GET /api/v1/assessments/generate-test`, `POST /api/v1/assessments/submit-test`): thuật toán `DistractorGenerator` chọn 3 đáp án nhiễu thông minh cùng bộ thẻ cho câu hỏi trắc nghiệm 4 đáp án, kết hợp chế độ **Adaptive Learn** (chuyển từ trắc nghiệm sang tự luận gõ từ khi chỉ số DKT Mastery $\ge 0.75$).
   - *Commit*: `feat(assessment): implement smart 4-option distractor generator and DKT-based adaptive learn api`
-- [ ] **T6.2** 🟢 `[DỄ — Flash]`: [BE] Xây dựng API lưu kỷ lục điểm/thời gian và truy vấn **Bảng xếp hạng (Leaderboard)** (`POST /api/v1/games/scores`, `GET /api/v1/games/leaderboard/{setId}`) cho 4 Minigames: `MATCH`, `BLAST`, `GEMS`, `BLOCKS` (đồng thời đẩy các thẻ trả lời sai trong game vào `learning_logs`).
+- [x] **T6.2** 🟢 `[DỄ — Flash]`: [BE] Xây dựng API lưu kỷ lục điểm/thời gian và truy vấn **Bảng xếp hạng (Leaderboard)** (`POST /api/v1/games/scores`, `GET /api/v1/games/leaderboard/{setId}`) cho 4 Minigames: `MATCH`, `BLAST`, `GEMS`, `BLOCKS` (đồng thời đẩy các thẻ trả lời sai trong game vào `learning_logs`).
   - *Commit*: `feat(games): implement minigame score submission, leaderboard and mistake logging`
 - [ ] **T6.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng **Real-time Multiplayer Server** bằng `Spring WebSocket + STOMP` (`WebSocketConfig`, `LiveGameController`, `LiveRoomManager` lưu trạng thái phòng trên RAM `ConcurrentHashMap`): hỗ trợ tạo phòng mã PIN 6 số, sảnh chờ người chơi (Lobby), phát bộ câu hỏi/bàn cờ đồng loạt, tính điểm theo tốc độ phản hồi (ms) và broadcast tiến độ trực tiếp cho cả chế độ *Class Live Battle* và *1v1 Match Race*.
   - *Commit*: `feat(live-game): implement Spring WebSocket STOMP real-time multiplayer server and room state manager`
-- [ ] **T6.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `AdaptiveLearnPage` (lộ trình học 3 bước: Làm quen → Trắc nghiệm 4 đáp án → Tự gõ từ) và `TestPage` (làm bài kiểm tra trắc nghiệm/tự luận, chấm điểm & xem giải thích).
+- [x] **T6.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `AdaptiveLearnPage` (lộ trình học 3 bước: Làm quen → Trắc nghiệm 4 đáp án → Tự gõ từ) và `TestPage` (làm bài kiểm tra trắc nghiệm/tự luận, chấm điểm & xem giải thích).
   - *Commit*: `feat(web-assessment): build AdaptiveLearnPage and multiple-choice TestPage`
 - [ ] **T6.5** 🟡 `[VỪA — Medium]`: [Web] Xây dựng 2 Minigames phản xạ nhanh: **Ghép thẻ (`MatchGamePage` — lưới 4x4 tính giờ đến 0.1s, phạt +1s khi ghép sai)** và **Bắn thiên thạch (`BlastGamePage` — bắn tàu/thiên thạch mang đáp án đúng, nhân hệ số Combo)**.
   - *Commit*: `feat(web-games): build Quizlet-style Match card game and Blast meteor shooter game`
