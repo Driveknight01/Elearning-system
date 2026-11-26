@@ -16,6 +16,8 @@ import SpellModePage from './pages/SpellModePage';
 import TestPage from './pages/TestPage';
 import MatchGamePage from './pages/MatchGamePage';
 import BlastGamePage from './pages/BlastGamePage';
+import BlocksGamePage from './pages/BlocksGamePage';
+import GemsGamePage from './pages/GemsGamePage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -60,6 +62,8 @@ function App() {
       <Route path="/sets/share/:shareToken/test" element={<TestPage />} />
       <Route path="/sets/share/:shareToken/match" element={<MatchGamePage />} />
       <Route path="/sets/share/:shareToken/blast" element={<BlastGamePage />} />
+      <Route path="/sets/share/:shareToken/blocks" element={<BlocksGamePage />} />
+      <Route path="/sets/share/:shareToken/gems" element={<GemsGamePage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
       <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
       <Route path="/sets/:id/learn" element={<AdaptiveLearnPage />} />
@@ -68,6 +72,8 @@ function App() {
       <Route path="/sets/:id/test" element={<TestPage />} />
       <Route path="/sets/:id/match" element={<MatchGamePage />} />
       <Route path="/sets/:id/blast" element={<BlastGamePage />} />
+      <Route path="/sets/:id/blocks" element={<BlocksGamePage />} />
+      <Route path="/sets/:id/gems" element={<GemsGamePage />} />
 
       {/* Authenticated Learner / Teacher / Admin Routes */}
       <Route

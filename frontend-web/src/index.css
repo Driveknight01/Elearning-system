@@ -724,6 +724,171 @@ html.theme-transitioning *::after {
   background-color: rgba(147, 155, 180, 0.55);
 }
 
+@keyframes blocksCellPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -15%) scale(0.72);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.12);
+  }
+  58% {
+    opacity: 1;
+    transform: translate(-50%, -95%) scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -145%) scale(0.94);
+  }
+}
+
+.animate-blocks-cell-pop {
+  animation: blocksCellPop 1250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes blocksQuestionSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(260px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-12px);
+  }
+}
+
+.animate-blocks-question-in {
+  animation: blocksQuestionSlideUp 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes blocksQuestionSlideDown {
+  0% {
+    opacity: 1;
+    transform: translateY(-12px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(420px);
+  }
+}
+
+.animate-blocks-question-out {
+  animation: blocksQuestionSlideDown 460ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes gemTapPop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-gem-tap-pop {
+  animation: gemTapPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gemClearCloud {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.78);
+  }
+}
+
+.animate-gem-clear-cloud {
+  animation: gemClearCloud 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gemScorePop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -25%) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.06);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -115%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -165%) scale(0.95);
+  }
+}
+
+.animate-gem-score-pop {
+  animation: gemScorePop 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bombCharmPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1.04) drop-shadow(0 0 4px var(--bomb-glow));
+  }
+  50% {
+    transform: scale(1.07);
+    filter: brightness(1.18) drop-shadow(0 0 10px var(--bomb-glow));
+  }
+}
+
+.animate-bomb-charm {
+  animation: bombCharmPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes gemComboPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+}
+
+.animate-gem-combo-pop {
+  animation: gemComboPop 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gemDropFall {
+  0% {
+    transform: translate3d(0, calc(var(--drop-rows, 1) * -108%), 0);
+  }
+  80% {
+    transform: translate3d(0, 4%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-gem-drop {
+  animation: gemDropFall var(--drop-ms, 340ms) cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+
 @media print {
   @page {
     margin: 14mm 16mm;

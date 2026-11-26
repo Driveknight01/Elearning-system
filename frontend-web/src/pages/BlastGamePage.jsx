@@ -1683,7 +1683,14 @@ function BlastGamePageInner() {
 
   const handleModeMenuNavigate = (item) => {
     if (item.key === 'blast') return;
-    if (item.key === 'flashcards' || item.key === 'learn' || item.key === 'test' || item.key === 'match') {
+    if (
+      item.key === 'flashcards' ||
+      item.key === 'learn' ||
+      item.key === 'test' ||
+      item.key === 'match' ||
+      item.key === 'blocks' ||
+      item.key === 'gems'
+    ) {
       stopBlastBgm();
       navigate(buildModeUrl(item.key));
       return;

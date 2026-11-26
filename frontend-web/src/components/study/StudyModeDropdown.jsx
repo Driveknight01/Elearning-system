@@ -92,10 +92,10 @@ export default function StudyModeDropdown({ currentMode = 'flashcards', onSelect
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-2.5 h-10 px-4 rounded-full bg-[#EDEFF4] hover:bg-[#E2E5EE] dark:bg-[#202140] dark:hover:bg-[#2E3856] transition cursor-pointer"
+        className="inline-flex items-center gap-2.5 h-11 px-4 rounded-full bg-[#EDEFF4] hover:bg-[#E2E5EE] dark:bg-[#202140] dark:hover:bg-[#2E3856] transition cursor-pointer"
       >
-        <CurrentIcon className="w-5 h-5 shrink-0" />
-        <span className="text-[14.5px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+        <CurrentIcon className="w-6 h-6 shrink-0" />
+        <span className="text-[15px] font-bold text-[#586380] dark:text-[#A8B1D1]">
           {currentMeta.label}
         </span>
         <ChevronDown
@@ -106,7 +106,7 @@ export default function StudyModeDropdown({ currentMode = 'flashcards', onSelect
       </button>
 
       {open && (
-        <div className="absolute left-0 mt-2 w-[224px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_12px_32px_rgba(40,46,62,0.14)] py-2 z-50">
+        <div className="absolute left-0 mt-2 w-[236px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_12px_32px_rgba(40,46,62,0.14)] py-2 z-50">
           {menuModes.map((item) => {
             const Icon = item.icon;
             return (
@@ -117,9 +117,9 @@ export default function StudyModeDropdown({ currentMode = 'flashcards', onSelect
                   setOpen(false);
                   onSelectMode?.(item);
                 }}
-                className="w-full px-4 py-2.5 flex items-center gap-3.5 text-[14.5px] font-semibold text-[#586380] dark:text-[#C4CBE0] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] hover:text-[#282E3E] dark:hover:text-white transition text-left cursor-pointer"
+                className="w-full px-4 py-2.5 flex items-center gap-3.5 text-[15px] font-semibold text-[#586380] dark:text-[#C4CBE0] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] hover:text-[#282E3E] dark:hover:text-white transition text-left cursor-pointer"
               >
-                <Icon className="w-5 h-5 shrink-0" />
+                <Icon className="w-6 h-6 shrink-0" />
                 <span>{item.label}</span>
               </button>
             );

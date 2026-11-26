@@ -653,7 +653,14 @@ export default function SetDetailPage() {
       navigate(getFlashcardStudyUrl());
       return;
     }
-    if (mode?.key === 'learn' || mode?.key === 'test' || mode?.key === 'match' || mode?.key === 'blast') {
+    if (
+      mode?.key === 'learn' ||
+      mode?.key === 'test' ||
+      mode?.key === 'match' ||
+      mode?.key === 'blast' ||
+      mode?.key === 'blocks' ||
+      mode?.key === 'gems'
+    ) {
       const subPath = mode.key;
       const base = shareToken
         ? `/sets/share/${encodeURIComponent(shareToken)}/${subPath}`
