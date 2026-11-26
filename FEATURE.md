@@ -134,7 +134,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - *Commit*: `feat(live-game): implement Spring WebSocket STOMP real-time multiplayer server and room state manager`
 - [x] **T6.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `AdaptiveLearnPage` (lộ trình học 3 bước: Làm quen → Trắc nghiệm 4 đáp án → Tự gõ từ) và `TestPage` (làm bài kiểm tra trắc nghiệm/tự luận, chấm điểm & xem giải thích).
   - *Commit*: `feat(web-assessment): build AdaptiveLearnPage and multiple-choice TestPage`
-- [ ] **T6.5** 🟡 `[VỪA — Medium]`: [Web] Xây dựng 2 Minigames phản xạ nhanh: **Ghép thẻ (`MatchGamePage` — lưới 4x4 tính giờ đến 0.1s, phạt +1s khi ghép sai)** và **Bắn thiên thạch (`BlastGamePage` — bắn tàu/thiên thạch mang đáp án đúng, nhân hệ số Combo)**.
+- [x] **T6.5** 🟡 `[VỪA — Medium]`: [Web] Xây dựng 2 Minigames phản xạ nhanh: **Ghép thẻ (`MatchGamePage` — lưới 4x4 tính giờ đến 0.1s, phạt +1s khi ghép sai)** và **Bắn thiên thạch (`BlastGamePage` — bắn tàu/thiên thạch mang đáp án đúng, nhân hệ số Combo)**.
   - *Commit*: `feat(web-games): build Quizlet-style Match card game and Blast meteor shooter game`
 - [ ] **T6.6** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Web] Xây dựng 2 Minigames chiến thuật mới của Quizlet: **Đá quý (`GemsGamePage` — trả lời câu hỏi nối chuỗi đá quý năng lượng)** và **Khối hộp (`BlocksGamePage` — trả lời đúng câu hỏi nhận 3 khối gạch đặt vào bảng lưới 8x8 xóa hàng/cột)**.
   - *Commit*: `feat(web-games): build Quizlet Gems chain game and Q-Blocks 8x8 puzzle game`

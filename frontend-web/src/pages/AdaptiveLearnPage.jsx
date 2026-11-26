@@ -1423,7 +1423,7 @@ export default function AdaptiveLearnPage() {
           <StudyModeDropdown
             currentMode="learn"
             onSelectMode={(item) => {
-              if (item.key === 'flashcards' || item.key === 'test') {
+              if (item.key === 'flashcards' || item.key === 'test' || item.key === 'match' || item.key === 'blast') {
                 navigate(
                   shareToken
                     ? `/sets/share/${encodeURIComponent(shareToken)}/${item.key}`

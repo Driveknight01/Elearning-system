@@ -872,7 +872,7 @@ export default function TestPage() {
           <StudyModeDropdown
             currentMode="test"
             onSelectMode={(item) => {
-              if (item.key === 'flashcards' || item.key === 'learn') {
+              if (item.key === 'flashcards' || item.key === 'learn' || item.key === 'match' || item.key === 'blast') {
                 navigate(buildModeUrl(item.key));
               }
             }}

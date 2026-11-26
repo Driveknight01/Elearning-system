@@ -55,6 +55,7 @@ import studyApi from '../api/studyApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage, formatShortDate } from '../utils/userHelpers';
+import { unlockAudio } from '../utils/soundEffects';
 import {
   readCardStudyStats,
   recordCardStudyExposure,
@@ -645,12 +646,15 @@ export default function SetDetailPage() {
   );
 
   const handleSelectStudyMode = (mode) => {
+    if (mode?.key === 'match') {
+      unlockAudio();
+    }
     if (mode?.key === 'flashcards') {
       navigate(getFlashcardStudyUrl());
       return;
     }
-    if (mode?.key === 'learn' || mode?.key === 'test') {
-      const subPath = mode.key === 'learn' ? 'learn' : 'test';
+    if (mode?.key === 'learn' || mode?.key === 'test' || mode?.key === 'match' || mode?.key === 'blast') {
+      const subPath = mode.key;
       const base = shareToken
         ? `/sets/share/${encodeURIComponent(shareToken)}/${subPath}`
         : `/sets/${setDetail?.id || id}/${subPath}`;

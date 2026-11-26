@@ -159,18 +159,24 @@
 - **T6.4 — Hoàn thành `AdaptiveLearnPage` & `TestPage` chuẩn Quizlet (`frontend-web`)**:
   - Tạo [assessmentApi.js](file:///D:/Elearning-system/frontend-web/src/api/assessmentApi.js), [LearnOptionsPopover.jsx](file:///D:/Elearning-system/frontend-web/src/components/study/LearnOptionsPopover.jsx) (popover nổi 3 nút Trộn/Gắn sao/Âm thanh + 3 switch Loại câu hỏi + *Xem tất cả tùy chọn*), [LearnOptionsModal.jsx](file:///D:/Elearning-system/frontend-web/src/components/study/LearnOptionsModal.jsx) (modal Options đầy đủ với accordion, TTS, Write/Spell mode & *Khởi động lại*), [AdaptiveLearnPage.jsx](file:///D:/Elearning-system/frontend-web/src/pages/AdaptiveLearnPage.jsx) (header tối giản + thanh tiến trình 6 phân đoạn + thẻ lật viewport + nút pill *Chưa biết / Đã biết* dưới nếp gấp + Trắc nghiệm & Tự luận theo DKT), [TestPage.jsx](file:///D:/Elearning-system/frontend-web/src/pages/TestPage.jsx) (đồng hồ, thiết lập số câu/loại câu, chấm điểm & lịch sử), cập nhật [App.jsx](file:///D:/Elearning-system/frontend-web/src/App.jsx) & [SetDetailPage.jsx](file:///D:/Elearning-system/frontend-web/src/pages/SetDetailPage.jsx). Kiểm chứng `npm.cmd run build` thành công (`built in 5.81s`).
 
+- **T6.5 — Hoàn thành 2 Minigames Phản xạ nhanh trên Web (`MatchGamePage` & `BlastGamePage`)**:
+  - Tạo [gamesApi.js](file:///D:/Elearning-system/frontend-web/src/api/gamesApi.js), [MatchGamePage.jsx](file:///D:/Elearning-system/frontend-web/src/pages/MatchGamePage.jsx) (ghép thẻ lưới 4×4 tính giờ 0.1s, phạt +1s khi ghép sai, âm thanh, Top 10 Leaderboard) và [BlastGamePage.jsx](file:///D:/Elearning-system/frontend-web/src/pages/BlastGamePage.jsx) (màn Ready chọn 5 phi thuyền & 2 chế độ Cổ điển/Gõ đáp án, How-to-Play 6 bước, Options modal, đấu trường không gian va chạm pixel 4 cạnh/thiên thạch/phi thuyền, Streak 10 nấc `1.2×`→`3.0×` + Max Streak, 4 vật phẩm phụ trợ 5s: *Đóng băng, Bắn 3 viên + Sóng xung kích, Súng đôi 2 cánh, +7s*, phím test `1-2-3-4`, kết quả Donut + Top 10 Leaderboard). Kiểm chứng `npm.cmd run build` thành công (`built in 9.01s`).
+
 ### 🔄 Đang thực hiện (In Progress)
-- Đang triển khai **Phase 6** trên nhánh `feat/phase-6-assessment-games` (đã xong `T6.1`, `T6.2` và `T6.4`).
+- Đang triển khai **Phase 6** trên nhánh `feat/phase-6-assessment-games` (đã xong `T6.1`, `T6.2`, `T6.4` và `T6.5`).
 - **Tech Debt (Nghiên cứu tiếp sau) — Chấm Tự luận Thông minh (`WRITTEN` Semantic Grading)**:
   - Hiện đang chạy **Hướng 2** tại `ai-ml-service/app/grading/` (`paraphrase-multilingual-MiniLM-L12-v2`, `POST /api/ai/grading/semantic`) nối với `AdaptiveLearnPage.jsx` (`CLOSE_ENOUGH` / *"Gần đúng, bạn làm được rồi!"*).
   - Hướng cải thiện để nghiên cứu sau: (1) Tinh chỉnh ngưỡng động theo độ dài từ/cụm từ + ghép ngữ cảnh đề bài, (2) Kết hợp kiểm tra lỗi gõ nhầm nhẹ (`Damerau-Levenshtein`), hoặc (3) Chuyển sang **Hướng 3 (Gemini API)** với `GEMINI_API_KEY` từ Google AI Studio nếu muốn độ chính xác ngữ nghĩa cao nhất.
 
 ### ⏭️ Kế tiếp (Next Up)
-- [ ] **T6.5** 🟡 `[VỪA — Medium]`: [Web] Xây dựng 2 Minigames phản xạ nhanh: **Ghép thẻ (`MatchGamePage` — lưới 4x4 tính giờ đến 0.1s, phạt +1s khi ghép sai)** và **Bắn thiên thạch (`BlastGamePage` — bắn tàu/thiên thạch mang đáp án đúng, nhân hệ số Combo)**.
+- [ ] **T6.6** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Web] Xây dựng 2 Minigames chiến thuật mới của Quizlet: **Đá quý (`GemsGamePage` — trả lời câu hỏi nối chuỗi đá quý năng lượng)** và **Khối hộp (`BlocksGamePage` — trả lời đúng câu hỏi nhận 3 khối gạch đặt vào bảng lưới 8x8 xóa hàng/cột)**.
 
 ---
 
 ## 3. CHANGELOG (Nhật ký theo từng buổi làm việc)
+
+### [2026-11-26] — Buổi 9 (Cập nhật lần 2): Hoàn thành T6.5 (`MatchGamePage` & `BlastGamePage` chuẩn Quizlet)
+- Hoàn thành **T6.5** (`frontend-web`): Xây dựng `gamesApi.js`, `MatchGamePage.jsx` (ghép thẻ 4×4 tính giờ 0.1s, phạt +1s, Top 10) và `BlastGamePage.jsx` (màn Ready 5 phi thuyền, hướng dẫn 6 bước, Options, chế độ Cổ điển & Gõ đáp án tự khóa Aim & tự bắn, vật lý va chạm thiên thạch xám, Streak 10 nấc, 4 vật phẩm phụ trợ 5s, trang kết quả Donut + tiến độ thuật ngữ + Top 10), cập nhật `soundEffects.js`, `App.jsx`, `SetDetailPage.jsx`. Kiểm chứng `npm.cmd run build` thành công (`built in 9.01s`).
 
 ### [2026-11-26] — Buổi 9: Hoàn thành T6.2 (`GameController` & `GameService` — Minigames Leaderboard & Mistake Logging) & Tinh chỉnh UI Web Phase 6
 - Hoàn thành **T6.2** (`backend-springboot`): Tạo `GameType` (`MATCH`, `BLAST`, `GEMS`, `BLOCKS`), `GameScore`, `GameScoreRepository`, 4 DTOs (`SubmitGameScoreRequest`, `SubmitGameScoreResponse`, `LeaderboardEntryResponse`, `LeaderboardResponse`), `GameService`, `GameController` (`POST /api/v1/games/scores`, `GET /api/v1/games/leaderboard/{setId}`), xếp hạng `timeMs ASC` cho `MATCH` và `score DESC, timeMs ASC` cho `BLAST`/`GEMS`/`BLOCKS`, tự động phát hiện Personal Best, đẩy các thẻ sai (`wrongCardIds`) vào `learning_logs` (`GAME_*`) và kích hoạt `AsyncDktService`. Kiểm chứng `GameServiceTest` pass.

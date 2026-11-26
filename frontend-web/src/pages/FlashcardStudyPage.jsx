@@ -1245,6 +1245,16 @@ export default function FlashcardStudyPage() {
 
   const handleModeMenuNavigate = (item) => {
     setModeDropdownOpen(false);
+    const targetKey = item?.key;
+    if (targetKey === 'learn' || targetKey === 'test' || targetKey === 'match' || targetKey === 'blast') {
+      const targetUrl = shareToken
+        ? `/sets/share/${encodeURIComponent(shareToken)}/${targetKey}`
+        : `/sets/${setDetail?.id || id}/${targetKey}${
+            queryToken ? `?token=${encodeURIComponent(queryToken)}` : ''
+          }`;
+      navigate(targetUrl);
+      return;
+    }
     showToast(`Chế độ "${item.label}" đang được phát triển ở ${item.phaseNote}.`, 'info');
   };
 
