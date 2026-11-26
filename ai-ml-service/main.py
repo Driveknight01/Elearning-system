@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.dkt.router import router as dkt_router
 from app.ocr.router import router as ocr_router
 from app.chatbot.router import router as chatbot_router
+from app.grading.router import router as grading_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -28,6 +29,7 @@ app.add_middleware(
 app.include_router(dkt_router)
 app.include_router(ocr_router)
 app.include_router(chatbot_router)
+app.include_router(grading_router)
 
 
 @app.get("/health", tags=["Health"])

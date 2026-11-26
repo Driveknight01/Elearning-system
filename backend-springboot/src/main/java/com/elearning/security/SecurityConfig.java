@@ -68,7 +68,8 @@ public class SecurityConfig {
                                 "/api/v1/categories/**",
                                 "/api/v1/users/search",
                                 "/api/v1/users/profile/**",
-                                "/api/v1/games/leaderboard/**"
+                                "/api/v1/games/leaderboard/**",
+                                "/api/v1/assessments/generate-test"
                         ).permitAll()
                         // WebSocket STOMP handshake, static uploads, Swagger & health checks
                         .requestMatchers("/ws/**", "/uploads/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
