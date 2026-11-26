@@ -30,6 +30,7 @@ export default function MainLayout({
   children,
   hideSidebar = false,
   stickyHeader = true,
+  defaultCollapsed = false,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,7 +38,7 @@ export default function MainLayout({
   const { theme, toggleTheme } = useThemeStore();
   const isDark = theme === 'dark';
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultCollapsed);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);

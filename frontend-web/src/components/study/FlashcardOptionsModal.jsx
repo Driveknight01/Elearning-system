@@ -33,20 +33,20 @@ function ToggleSwitch({ checked, onChange, disabled = false, ariaLabel }) {
 const SORTING_MODES = [
   {
     key: 'browsing',
-    title: 'Xem lướt (Browsing)',
-    shortLabel: 'Browsing',
+    title: 'Xem lướt',
+    shortLabel: 'Xem lướt',
     description: 'Lật thẻ tiêu chuẩn. Tuyệt vời để làm quen với các thuật ngữ.',
   },
   {
     key: 'basic',
-    title: 'Phân loại cơ bản (Basic sorting)',
-    shortLabel: 'Basic sorting',
+    title: 'Phân loại cơ bản',
+    shortLabel: 'Phân loại cơ bản',
     description: 'Phân loại thẻ truyền thống. Phù hợp để học từ mới và ôn cấp tốc.',
   },
   {
     key: 'fsrs',
-    title: 'Lặp lại ngắt quãng (Spaced repetition sorting)',
-    shortLabel: 'Spaced repetition sorting',
+    title: 'Lặp lại ngắt quãng',
+    shortLabel: 'Lặp lại ngắt quãng',
     description: 'Sắp xếp khoa học bằng FSRS-4.5 & DKT. Tối ưu cho học dài hạn và tiết kiệm thời gian.',
   },
 ];
@@ -142,7 +142,7 @@ export default function FlashcardOptionsModal({
                 className="w-full flex items-center justify-between gap-4 text-left py-0.5 cursor-pointer"
               >
                 <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Chế độ sắp xếp thẻ (Flashcard sorting)
+                  Chế độ sắp xếp thẻ
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#4255FF] dark:text-[#8E9BFF] shrink-0">
                   {isFsrsMode && <span>{activeSortingLabel}</span>}
@@ -303,8 +303,8 @@ export default function FlashcardOptionsModal({
                     onChange={(e) => onChangeFrontSide(e.target.value)}
                     className="h-10 px-4 rounded-full bg-[#F6F7FB] dark:bg-[#2E3856] border border-[#EDEFF4] dark:border-[#3A4366] text-[14px] font-semibold text-[#586380] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4255FF]/30 cursor-pointer"
                   >
-                    <option value="term">Thuật ngữ (Term)</option>
-                    <option value="definition">Định nghĩa (Definition)</option>
+                    <option value="term">Thuật ngữ</option>
+                    <option value="definition">Định nghĩa</option>
                   </select>
                 </div>
 
@@ -376,9 +376,9 @@ export default function FlashcardOptionsModal({
                   <div className="flex items-center justify-between bg-[#F6F7FB] dark:bg-[#2E3856]/60 px-3 py-2 rounded-xl sm:col-span-2">
                     <span>
                       {sortingMode === 'fsrs'
-                        ? 'Đánh giá FSRS (Repeat / Hard / Okay / Easy)'
+                        ? 'Đánh giá FSRS'
                         : sortingMode === 'basic'
-                          ? 'Phân loại Đang học (← / 1) · Đã biết (→ / 2)'
+                          ? 'Phân loại Đang học / Đã biết'
                           : 'Chuyển thẻ Trước / Tiếp theo'}
                     </span>
                     <kbd className="px-2 py-0.5 rounded bg-white dark:bg-[#202140] border border-[#D9DDE8] dark:border-[#3A4366] font-mono text-xs">
@@ -432,16 +432,16 @@ export default function FlashcardOptionsModal({
             ) : (
               <>
                 <div className="py-5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onRestart();
-                      onClose();
-                    }}
-                    className="text-[15px] font-bold text-[#E11D48] hover:text-[#BE123C] transition cursor-pointer"
-                  >
-                    Học lại từ đầu (Restart Flashcards)
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRestart();
+                        onClose();
+                      }}
+                      className="text-[15px] font-bold text-[#E11D48] hover:text-[#BE123C] transition cursor-pointer"
+                    >
+                      Học lại từ đầu
+                    </button>
                 </div>
 
                 <div className="pt-5 pb-1">

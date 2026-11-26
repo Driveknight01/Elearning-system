@@ -32,7 +32,10 @@ import flashcardApi from '../api/flashcardApi';
 import studyApi from '../api/studyApi';
 import FlashcardOptionsModal from '../components/study/FlashcardOptionsModal';
 import FlashcardStudySummary from '../components/study/FlashcardStudySummary';
+import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import { LearnModeIcon as DetailLearnModeIcon } from '../components/sets/StudyModeSelector';
 import { useAuthStore } from '../store/useAuthStore';
+import { recordCardStudyExposure } from '../utils/cardStatsStorage';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 
@@ -764,6 +767,9 @@ export default function FlashcardStudyPage() {
     (outcome) => {
       if (!currentCard || swipeAnim || sessionCompleted) return;
       const isKnow = outcome === 'know';
+      if (setDetail?.id) {
+        recordCardStudyExposure(user?.id, setDetail.id, currentCard.id, isKnow);
+      }
 
       setSwipeAnim({
         dir: isKnow ? 'right' : 'left',
@@ -825,6 +831,9 @@ export default function FlashcardStudyPage() {
     (ratingCode) => {
       if (!currentCard || swipeAnim || sessionCompleted) return;
       const responseTimeMs = Math.max(0, Date.now() - cardStartTimeRef.current);
+      if (setDetail?.id) {
+        recordCardStudyExposure(user?.id, setDetail.id, currentCard.id, ratingCode >= 3);
+      }
       const graduated = willFsrsGraduate(currentFsrsInfo, ratingCode);
       const btnMeta = FSRS_BUTTONS.find((b) => b.code === ratingCode) || FSRS_BUTTONS[2];
       const intervalLabel =
@@ -1347,64 +1356,15 @@ export default function FlashcardStudyPage() {
   ) : null;
 
   return (
-    <div className="min-h-screen bg-[#F6F7FB] dark:bg-[#0A082D] text-[#282E3E] dark:text-white flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-[#0A082D] text-[#282E3E] dark:text-white flex flex-col">
       {/* Non-sticky Header: scrolls off naturally on both study and result screens */}
-      <header className="relative z-30 bg-[#F6F7FB] dark:bg-[#0A082D]">
+      <header className="relative z-30 bg-white dark:bg-[#0A082D]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-16 grid grid-cols-3 items-center gap-3">
-          {/* Left: Flashcards mode pill dropdown */}
-          <div className="relative justify-self-start" ref={modeDropdownRef}>
-            <button
-              type="button"
-              onClick={() => setModeDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2.5 h-10 px-4 rounded-full bg-[#EDEFF4] hover:bg-[#E2E5EE] dark:bg-[#202140] dark:hover:bg-[#2E3856] transition cursor-pointer"
-            >
-              <FlashcardsModeIcon className="w-5 h-5" />
-              <span className="text-sm sm:text-[15px] font-extrabold text-[#282E3E] dark:text-white">
-                Thẻ ghi nhớ
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-[#586380] dark:text-[#A8B1D1] transition-transform ${
-                  modeDropdownOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {modeDropdownOpen && (
-              <div className="absolute left-0 mt-2 w-60 rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-xl py-2 z-50">
-                {DROPDOWN_MODES.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => handleModeMenuNavigate(item)}
-                      className="w-full px-4 py-2.5 flex items-center gap-3 text-sm font-bold text-[#282E3E] dark:text-white hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] transition text-left cursor-pointer"
-                    >
-                      <Icon className="w-5 h-5 shrink-0" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-
-                <div className="my-1.5 border-t border-[#EDEFF4] dark:border-[#2E3856]" />
-
-                <Link
-                  to="/"
-                  className="w-full px-4 py-2.5 flex items-center gap-3 text-sm font-bold text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] transition"
-                >
-                  <Home className="w-4.5 h-4.5" />
-                  <span>Trang chủ</span>
-                </Link>
-                <Link
-                  to="/explore"
-                  className="w-full px-4 py-2.5 flex items-center gap-3 text-sm font-bold text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] transition"
-                >
-                  <Search className="w-4.5 h-4.5" />
-                  <span>Tìm kiếm</span>
-                </Link>
-              </div>
-            )}
-          </div>
+          {/* Left: Shared Quizlet-style Mode Pill Dropdown */}
+          <StudyModeDropdown
+            currentMode="flashcards"
+            onSelectMode={handleModeMenuNavigate}
+          />
 
           {/* Center: Truly centered Progress counter + Set Title across all modes */}
           <div className="justify-self-center text-center min-w-0 w-full px-2">
@@ -1423,16 +1383,52 @@ export default function FlashcardStudyPage() {
           {/* Right: Turn into questions + Settings + Close */}
           <div className="flex items-center justify-end justify-self-end gap-2">
             {sortingMode !== 'fsrs' && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleModeMenuNavigate({ label: 'Học với câu hỏi', phaseNote: 'Phase 6 (T6.4)' })
-                }
-                className="hidden sm:inline-flex items-center gap-2 h-9 px-4 rounded-full bg-white hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] border border-[#EDEFF4] dark:border-[#2E3856] text-xs font-bold text-[#282E3E] dark:text-white shadow-xs transition cursor-pointer"
-              >
-                <LearnModeIcon className="w-4 h-4" />
-                <span>Chuyển thành câu hỏi</span>
-              </button>
+              <div className="relative hidden sm:block group">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleModeMenuNavigate({ label: 'Học với câu hỏi', phaseNote: 'Phase 6 (T6.4)' })
+                  }
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] dark:bg-[#202140] dark:hover:bg-[#343E63] text-[13.5px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                >
+                  <DetailLearnModeIcon className="w-[18px] h-[18px] shrink-0" />
+                  <span>Chuyển thành câu hỏi</span>
+                </button>
+
+                {/* Hover Preview Popover (Matches Image 2) */}
+                <div className="pointer-events-none opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all duration-150 absolute right-0 top-full mt-2.5 w-[274px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_14px_38px_rgba(40,46,62,0.16)] overflow-hidden z-50">
+                  <div className="h-[132px] bg-[#A5AEFF] flex items-center justify-center p-4">
+                    <div className="w-[162px] rounded-xl bg-white p-2.5 shadow-sm space-y-2">
+                      <div className="flex justify-center">
+                        <DetailLearnModeIcon className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-1 flex-1">
+                          <div className="h-1.5 w-14 rounded-full bg-[#D9DDE8]" />
+                          <div className="h-1.5 w-9 rounded-full bg-[#EDEFF4]" />
+                        </div>
+                        <div className="w-6 h-5 rounded bg-[#FECACA] shrink-0" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                        <div className="h-3.5 rounded border border-[#EDEFF4] bg-[#F8F9FC]" />
+                        <div className="h-3.5 rounded border border-[#EDEFF4] bg-[#F8F9FC]" />
+                        <div className="h-3.5 rounded border border-[#18AE79] bg-[#ECFDF5] flex items-center px-1 gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#18AE79]" />
+                          <span className="h-1 w-6 rounded-full bg-[#18AE79]/60" />
+                        </div>
+                        <div className="h-3.5 rounded border border-[#F87171] bg-[#FEF2F2] flex items-center px-1 gap-1">
+                          <span className="h-1 w-6 rounded-full bg-[#F87171]/60" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="px-5 py-4 bg-white dark:bg-[#202140]">
+                    <p className="text-[15px] font-bold text-[#282E3E] dark:text-white leading-snug">
+                      Luyện tập với nhiều dạng câu hỏi khác nhau
+                    </p>
+                  </div>
+                </div>
+              </div>
             )}
 
             <button
@@ -2110,20 +2106,24 @@ export default function FlashcardStudyPage() {
                   </div>
                 )}
 
-                {/* Right: fixed w-[190px] so center never shifts */}
-                <div className="flex items-center justify-end gap-2 w-[190px]">
+                {/* Right: identical w-10 h-10 gray circle controls from Detail CardPreviewDeck */}
+                <div className="flex items-center justify-end gap-[7px] w-[190px]">
                   {sortingMode === 'browsing' ? (
                     <button
                       type="button"
                       onClick={() => setAutoPlayActive((prev) => !prev)}
                       title={autoPlayActive ? 'Tạm dừng tự động' : 'Tự động phát'}
-                      className={`w-9 h-9 rounded-full border shadow-sm flex items-center justify-center transition cursor-pointer ${
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
                         autoPlayActive
-                          ? 'bg-[#4255FF] border-[#4255FF] text-white'
-                          : 'bg-white dark:bg-[#202140] border-[#EDEFF4] dark:border-[#2E3856] text-[#586380] dark:text-[#A8B1D1]'
+                          ? 'bg-[#EDEFFF] text-[#4255FF] ring-2 ring-[#4255FF] hover:bg-[#E2E6F0] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                          : 'bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1]'
                       }`}
                     >
-                      {autoPlayActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      {autoPlayActive ? (
+                        <Pause className="w-[17px] h-[17px] fill-current" />
+                      ) : (
+                        <Play className="w-[17px] h-[17px] fill-current" />
+                      )}
                     </button>
                   ) : (
                     <button
@@ -2131,9 +2131,9 @@ export default function FlashcardStudyPage() {
                       disabled={undoStack.length === 0}
                       onClick={handleUndo}
                       title="Hoàn tác (Z)"
-                      className="w-9 h-9 rounded-full bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-sm text-[#586380] dark:text-[#A8B1D1] disabled:opacity-40 flex items-center justify-center transition cursor-pointer"
+                      className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1] disabled:opacity-40 flex items-center justify-center transition cursor-pointer"
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <RotateCcw className="w-[17px] h-[17px]" />
                     </button>
                   )}
 
@@ -2141,9 +2141,9 @@ export default function FlashcardStudyPage() {
                     type="button"
                     onClick={handleShuffle}
                     title="Trộn thẻ"
-                    className="w-9 h-9 rounded-full bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-sm text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center justify-center transition cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
                   >
-                    <Shuffle className="w-4 h-4" />
+                    <Shuffle className="w-[17px] h-[17px]" />
                   </button>
                 </div>
               </div>

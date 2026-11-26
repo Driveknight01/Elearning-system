@@ -10,6 +10,10 @@ import LibraryPage from './pages/LibraryPage';
 import SetEditorPage from './pages/SetEditorPage';
 import SetDetailPage from './pages/SetDetailPage';
 import FlashcardStudyPage from './pages/FlashcardStudyPage';
+import AdaptiveLearnPage from './pages/AdaptiveLearnPage';
+import WriteModePage from './pages/WriteModePage';
+import SpellModePage from './pages/SpellModePage';
+import TestPage from './pages/TestPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -48,8 +52,16 @@ function App() {
       <Route path="/users/:username" element={<UserProfilePage />} />
       <Route path="/sets/share/:shareToken" element={<SetDetailPage />} />
       <Route path="/sets/share/:shareToken/flashcards" element={<FlashcardStudyPage />} />
+      <Route path="/sets/share/:shareToken/learn" element={<AdaptiveLearnPage />} />
+      <Route path="/sets/share/:shareToken/write" element={<WriteModePage />} />
+      <Route path="/sets/share/:shareToken/spell" element={<SpellModePage />} />
+      <Route path="/sets/share/:shareToken/test" element={<TestPage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
       <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
+      <Route path="/sets/:id/learn" element={<AdaptiveLearnPage />} />
+      <Route path="/sets/:id/write" element={<WriteModePage />} />
+      <Route path="/sets/:id/spell" element={<SpellModePage />} />
+      <Route path="/sets/:id/test" element={<TestPage />} />
 
       {/* Authenticated Learner / Teacher / Admin Routes */}
       <Route
