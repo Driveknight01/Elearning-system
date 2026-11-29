@@ -31,6 +31,7 @@ import flashcardApi from '../api/flashcardApi';
 import folderApi from '../api/folderApi';
 import studyGroupApi from '../api/studyGroupApi';
 import { useAuthStore } from '../store/useAuthStore';
+import { useFolderStore } from '../store/useFolderStore';
 import { extractApiErrorMessage, formatShortDate } from '../utils/userHelpers';
 import { MOCK_LIBRARY_SETS } from '../data/libraryExploreMockData';
 import emptyActivityImg from '../assets/library/empty-activity.png';
@@ -110,7 +111,9 @@ export default function LibraryPage() {
       setMySets(myRes?.data?.content || []);
       setSavedSets(savedRes?.data?.content || []);
       setRecentSets(recentRes?.data?.content || []);
-      setFolders(folderRes?.data?.content || []);
+      const loadedFolders = folderRes?.data?.content || [];
+      setFolders(loadedFolders);
+      useFolderStore.getState().setFolders(loadedFolders);
       setGroups(groupRes?.data || []);
     } catch (err) {
       showMessage('error', extractApiErrorMessage(err, 'Không thể tải dữ liệu thư viện.'));
@@ -122,6 +125,13 @@ export default function LibraryPage() {
   useEffect(() => {
     loadAllLibraryData();
   }, [loadAllLibraryData]);
+
+  useEffect(() => {
+    const folderIdParam = searchParams.get('folderId');
+    if (folderIdParam) {
+      setDetailFolderId(folderIdParam);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (location.state?.toast) {
@@ -224,6 +234,7 @@ export default function LibraryPage() {
     if (!window.confirm(`Bạn có chắc muốn xóa thư mục "${folder.name}"?`)) return;
     try {
       await folderApi.deleteFolder(folder.id);
+      useFolderStore.getState().removeFolder(folder.id);
       showMessage('success', `Đã xóa thư mục "${folder.name}".`);
       await loadAllLibraryData();
     } catch (err) {
@@ -740,7 +751,14 @@ export default function LibraryPage() {
       <FolderDetailModal
         folderId={detailFolderId}
         mySets={mySets}
-        onClose={() => setDetailFolderId(null)}
+        onClose={() => {
+          setDetailFolderId(null);
+          if (searchParams.has('folderId')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('folderId');
+            setSearchParams(next, { replace: true });
+          }
+        }}
         onChanged={loadAllLibraryData}
       />
 

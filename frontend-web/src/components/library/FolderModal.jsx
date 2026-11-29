@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, FolderPlus, Loader2 } from 'lucide-react';
 import folderApi from '../../api/folderApi';
+import { useFolderStore } from '../../store/useFolderStore';
 import { extractApiErrorMessage } from '../../utils/userHelpers';
 
 const VISIBILITY_OPTIONS = [
@@ -47,6 +48,9 @@ export default function FolderModal({ open, initialFolder, onClose, onSaved }) {
       const res = isEdit
         ? await folderApi.updateFolder(initialFolder.id, payload)
         : await folderApi.createFolder(payload);
+      if (res?.data) {
+        useFolderStore.getState().upsertFolder(res.data);
+      }
       onSaved?.(res?.data);
       onClose?.();
     } catch (err) {

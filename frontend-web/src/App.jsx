@@ -18,6 +18,9 @@ import MatchGamePage from './pages/MatchGamePage';
 import BlastGamePage from './pages/BlastGamePage';
 import BlocksGamePage from './pages/BlocksGamePage';
 import GemsGamePage from './pages/GemsGamePage';
+import LiveGameSelectPage from './pages/LiveGameSelectPage';
+import LiveJoinPage from './pages/LiveJoinPage';
+import LiveLobbyPage from './pages/LiveLobbyPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -64,6 +67,10 @@ function App() {
       <Route path="/sets/share/:shareToken/blast" element={<BlastGamePage />} />
       <Route path="/sets/share/:shareToken/blocks" element={<BlocksGamePage />} />
       <Route path="/sets/share/:shareToken/gems" element={<GemsGamePage />} />
+      <Route path="/sets/share/:shareToken/live" element={<LiveGameSelectPage />} />
+      <Route path="/sets/share/:shareToken/live/classic" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/live/blast" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/live/match" element={<LiveLobbyPage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
       <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
       <Route path="/sets/:id/learn" element={<AdaptiveLearnPage />} />
@@ -74,6 +81,13 @@ function App() {
       <Route path="/sets/:id/blast" element={<BlastGamePage />} />
       <Route path="/sets/:id/blocks" element={<BlocksGamePage />} />
       <Route path="/sets/:id/gems" element={<GemsGamePage />} />
+      <Route path="/sets/:id/live" element={<LiveGameSelectPage />} />
+      <Route path="/sets/:id/live/classic" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/live/blast" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/live/match" element={<LiveLobbyPage />} />
+      <Route path="/live/join" element={<LiveJoinPage />} />
+      <Route path="/live/join/:pinCode" element={<LiveJoinPage />} />
+      <Route path="/live/room/:pinCode" element={<LiveLobbyPage />} />
 
       {/* Authenticated Learner / Teacher / Admin Routes */}
       <Route

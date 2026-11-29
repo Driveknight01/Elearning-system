@@ -659,7 +659,8 @@ export default function SetDetailPage() {
       mode?.key === 'match' ||
       mode?.key === 'blast' ||
       mode?.key === 'blocks' ||
-      mode?.key === 'gems'
+      mode?.key === 'gems' ||
+      mode?.key === 'live'
     ) {
       const subPath = mode.key;
       const base = shareToken

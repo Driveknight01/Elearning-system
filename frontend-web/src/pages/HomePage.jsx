@@ -508,15 +508,15 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Floating Bottom-Center AI Button ("Hỏi SmartFlash ✨") */}
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center">
+        {/* Floating Bottom-Center AI Button ("Hỏi ELearn AI ✨") */}
+        <div className="fixed bottom-[18px] left-1/2 -translate-x-1/2 z-40 flex flex-col items-center">
           {aiHelperOpen && (
             <div className="mb-3 w-80 sm:w-96 rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#4255FF] dark:text-[#93A3FF]" />
                   <span className="text-sm font-bold text-[#282E3E] dark:text-white">
-                    Trợ lý AI SmartFlash
+                    Trợ lý AI ELearn
                   </span>
                 </div>
                 <button
@@ -538,7 +538,7 @@ export default function HomePage() {
             onClick={() => setAiHelperOpen((prev) => !prev)}
             className="h-11 px-5 rounded-full bg-[#1A1D28] hover:bg-[#282E3E] text-white dark:bg-white dark:hover:bg-[#EDEFF4] dark:text-[#1A1D28] shadow-lg text-[14px] font-bold flex items-center gap-2 transition-colors"
           >
-            <span>Hỏi SmartFlash</span>
+            <span>Hỏi ELearn AI</span>
             <Sparkles className="w-4 h-4" />
           </button>
         </div>

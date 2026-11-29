@@ -130,7 +130,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - *Commit*: `feat(assessment): implement smart 4-option distractor generator and DKT-based adaptive learn api`
 - [x] **T6.2** 🟢 `[DỄ — Flash]`: [BE] Xây dựng API lưu kỷ lục điểm/thời gian và truy vấn **Bảng xếp hạng (Leaderboard)** (`POST /api/v1/games/scores`, `GET /api/v1/games/leaderboard/{setId}`) cho 4 Minigames: `MATCH`, `BLAST`, `GEMS`, `BLOCKS` (đồng thời đẩy các thẻ trả lời sai trong game vào `learning_logs`).
   - *Commit*: `feat(games): implement minigame score submission, leaderboard and mistake logging`
-- [ ] **T6.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng **Real-time Multiplayer Server** bằng `Spring WebSocket + STOMP` (`WebSocketConfig`, `LiveGameController`, `LiveRoomManager` lưu trạng thái phòng trên RAM `ConcurrentHashMap`): hỗ trợ tạo phòng mã PIN 6 số, sảnh chờ người chơi (Lobby), phát bộ câu hỏi/bàn cờ đồng loạt, tính điểm theo tốc độ phản hồi (ms) và broadcast tiến độ trực tiếp cho cả chế độ *Class Live Battle* và *1v1 Match Race*.
+- [x] **T6.3** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [BE] Xây dựng **Real-time Multiplayer Server** bằng `Spring WebSocket + STOMP` (`WebSocketConfig`, `LiveGameController`, `LiveRoomManager` lưu trạng thái phòng trên RAM `ConcurrentHashMap`): hỗ trợ tạo phòng mã PIN 6 số, sảnh chờ người chơi (Lobby), phát bộ câu hỏi/bàn cờ đồng loạt, tính điểm theo tốc độ phản hồi (ms) và broadcast tiến độ trực tiếp cho cả chế độ *Class Live Battle* và *1v1 Match Race*.
   - *Commit*: `feat(live-game): implement Spring WebSocket STOMP real-time multiplayer server and room state manager`
 - [x] **T6.4** 🟡 `[VỪA — Medium]`: [Web] Xây dựng `AdaptiveLearnPage` (lộ trình học 3 bước: Làm quen → Trắc nghiệm 4 đáp án → Tự gõ từ) và `TestPage` (làm bài kiểm tra trắc nghiệm/tự luận, chấm điểm & xem giải thích).
   - *Commit*: `feat(web-assessment): build AdaptiveLearnPage and multiple-choice TestPage`
@@ -138,7 +138,7 @@ Tài liệu này chia nhỏ toàn bộ dự án thành **88 Task nguyên tử (A
   - *Commit*: `feat(web-games): build Quizlet-style Match card game and Blast meteor shooter game`
 - [x] **T6.6** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Web] Xây dựng 2 Minigames chiến thuật mới của Quizlet: **Đá quý (`GemsGamePage` — trả lời câu hỏi nối chuỗi đá quý năng lượng)** và **Khối hộp (`BlocksGamePage` — trả lời đúng câu hỏi nhận 3 khối gạch đặt vào bảng lưới 8x8 xóa hàng/cột)**.
   - *Commit*: `feat(web-games): build Quizlet Gems chain game and Q-Blocks 8x8 puzzle game`
-- [ ] **T6.7** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Web] Xây dựng `LiveGameHostPage` (chiếu mã PIN 6 số + QR Code, quản lý sảnh chờ, bảng xếp hạng trực tiếp) và `LiveGamePlayPage` (kết nối `@stomp/stompjs` thi đấu thời gian thực).
+- [x] **T6.7** 🔴 `[KHÓ — ⚠️ Đề xuất Model Mạnh/Pro]`: [Web] Xây dựng `LiveGameHostPage` (chiếu mã PIN 6 số + QR Code, quản lý sảnh chờ, bảng xếp hạng trực tiếp) và `LiveGamePlayPage` (kết nối `@stomp/stompjs` thi đấu thời gian thực).
   - *Commit*: `feat(web-live): build real-time LiveGameHostPage and player client using STOMP WebSocket`
 - [ ] **T6.8** 🟡 `[VỪA — Medium]`: [Android] Xây dựng `TestActivity` (làm bài kiểm tra 4 đáp án) và `AdaptiveLearnActivity` trên di động.
   - *Commit*: `feat(android-assessment): implement multiple-choice TestActivity and AdaptiveLearnActivity`
