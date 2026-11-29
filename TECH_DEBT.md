@@ -26,3 +26,16 @@ Tài liệu này ghi nhận các hạng mục còn hạn chế hoặc tạm hoã
 - **Hướng xử lý dự kiến**:
   - Bổ sung nhận diện tự động theo bảng mã Unicode (CJK, Hangul, Kana, Cyrillic...) trong `detectEffectiveShortLang()` để đọc đúng ngôn ngữ ngay cả khi bộ thẻ không khai báo chuẩn `termLang`/`defLang`.
   - Tích hợp endpoint Neural TTS (`edge-tts`) trên `ai-ml-service` + cache `.mp3` ở Backend để phát âm tự nhiên cho mọi ngôn ngữ.
+
+---
+
+## 4. Tương lai — Phân hệ Sách Giáo khoa Thông minh ("Textbook 2.0" & Step-by-Step Solutions)
+- **Bối cảnh & Mong muốn**: Tính năng tương tự *Textbook Solutions / Explanations* của Quizlet: xem sách giáo khoa số hóa theo mục lục cây (Chương -> Bài -> Bài tập) kèm lời giải từng bước (Step-by-step).
+- **Lý do đưa vào Nợ Kỹ thuật / Backlog**:
+  - Tránh làm loãng lộ trình lõi hiện tại (FSRS-4.5, Adaptive Learning, Minigames, Classroom & Admin).
+  - Khắc phục rủi ro thiếu dữ liệu bài tập thực tế và bản quyền sách bằng cách thiết kế giải pháp công nghệ hiện đại hơn Quizlet truyền thống.
+- **Thiết kế & Giải pháp kỹ thuật dự kiến (Khi kích hoạt làm)**:
+  1. **Kiến trúc CSDL PostgreSQL (`V4__textbooks.sql`)**: 5 bảng phân cấp (`textbooks`, `textbook_chapters`, `textbook_sections`, `textbook_exercises`, `textbook_solutions` với cột `steps JSONB` hỗ trợ công thức Toán LaTeX `KaTeX`).
+  2. **AI Step-by-Step Solver (`ai-ml-service`)**: Cho phép người dùng/giáo viên chụp ảnh hoặc gõ đề bài tập, AI (LLM) tự động phân tích và sinh 3 bước giải chi tiết chuẩn LaTeX và JSON để xuất bản.
+  3. **Cầu nối hệ sinh thái Flashcard**: Tính năng 1-click chuyển đổi các thuật ngữ/công thức từ bài tập sách giáo khoa thành bộ Flashcard để học theo FSRS.
+  4. **Clients**: Web Tree Catalog + Step View và Android `TextbookDetailActivity` (Expandable list / ViewPager2).
