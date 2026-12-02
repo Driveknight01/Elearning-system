@@ -405,6 +405,14 @@ Quản lý Nhóm học tự lập của người học.
 | `study_group_members` | `group_id (FK -> study_groups)`, `user_id (FK -> users)`, `role VARCHAR(20) DEFAULT 'MEMBER'` (`'OWNER'`, `'MEMBER'`), `joined_at`, `PRIMARY KEY (group_id, user_id)` | Thành viên nhóm |
 | `study_group_sets` | `group_id (FK -> study_groups)`, `set_id (FK -> flashcard_sets)`, `shared_by (FK -> users)`, `shared_at`, `PRIMARY KEY (group_id, set_id)` | Bộ thẻ chia sẻ trong nhóm |
 
+#### 3.16b. Bảng `friends_activities` và `friends_activity_participants` (Học cùng bạn bè — V4 Migration)
+Lưu trữ bền vững các phiên **Học cùng bạn bè (Study with Friends)**, tiến độ nhóm, kết quả tổng hợp và checkpoint học dở của từng thành viên (hết hạn tự động sau 24 giờ kể từ lúc tạo).
+
+| Bảng | Các cột chính | Mô tả |
+| :--- | :--- | :--- |
+| `friends_activities` | `session_id VARCHAR(64) (PK)`, `set_id (FK -> flashcard_sets ON DELETE SET NULL)`, `share_token VARCHAR(64)`, `set_title VARCHAR(255)`, `card_count INT`, `mode_key VARCHAR(32)`, `mode_title VARCHAR(100)`, `created_at TIMESTAMPTZ`, `expires_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ` | Phiên hoạt động Học cùng bạn bè |
+| `friends_activity_participants` | `session_id (FK -> friends_activities ON DELETE CASCADE)`, `participant_id VARCHAR(100)`, `user_id (FK -> users ON DELETE SET NULL)`, `name VARCHAR(150)`, `avatar_url TEXT`, `is_host BOOLEAN`, `status VARCHAR(20)`, `progress_pct INT`, `accuracy_pct INT`, `score INT`, `time_ms BIGINT`, `missed_card_ids JSONB`, `known_card_ids JSONB`, `checkpoint_state JSONB`, `is_active BOOLEAN`, `joined_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ`, `PRIMARY KEY (session_id, participant_id)` | Tiến độ, điểm số, danh sách thẻ sai/đã thuộc và checkpoint học dở (`checkpoint_state`) của từng thành viên trong phiên |
+
 ---
 
 ### Phân hệ 6: Gamification – Chuỗi học & Thành tựu (`gamification`)

@@ -144,20 +144,20 @@ export default function MainLayout({
       icon: SidebarLibraryIcon,
     },
     ...(isAuthenticated
-      ? [{ to: '/library?tab=groups', label: 'Nhóm học', icon: SidebarStudyGroupsIcon }]
+      ? [{ to: '/study-groups', label: 'Nhóm học', icon: SidebarStudyGroupsIcon }]
       : []),
   ];
 
   const startHereItems = [
     { to: '/explore?mode=test', label: 'Bài thi', icon: SidebarExamsIcon },
     {
-      to: '/explore?mode=flashcards',
+      to: '/sets/create',
       label: 'Thẻ ghi nhớ',
       icon: SidebarFlashcardsIcon,
       iconClassName: 'w-[26px] h-[26px]',
     },
     {
-      to: '/explore?mode=games',
+      to: '/games',
       label: 'Trò chơi',
       icon: SidebarGamesIcon,
       iconClassName: 'w-[26px] h-[26px]',
@@ -192,7 +192,7 @@ export default function MainLayout({
         const active =
           isActive &&
           !(to.includes('?') && `${location.pathname}${location.search}` !== to);
-        return `group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors ${
+        return `group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors duration-200 ease-out ${
           active
             ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
             : 'text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white'
@@ -214,13 +214,14 @@ export default function MainLayout({
 
   const renderSidebarFolderItem = (folder, collapsed) => {
     const isActive =
-      location.pathname === '/library' && String(activeFolderIdParam) === String(folder.id);
+      location.pathname === `/folders/${folder.id}` ||
+      (location.pathname === '/library' && String(activeFolderIdParam) === String(folder.id));
     return (
       <Link
         key={folder.id}
-        to={`/library?tab=folders&folderId=${folder.id}`}
+        to={`/folders/${folder.id}`}
         title={folder.name}
-        className={`group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors ${
+        className={`group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors duration-200 ease-out ${
           isActive
             ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
             : 'text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white'
@@ -241,12 +242,12 @@ export default function MainLayout({
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0A082D] text-[#282E3E] dark:text-[#F6F7FB] flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-[#0A082D] text-[#282E3E] dark:text-[#F6F7FB] flex flex-col transition-colors duration-200 ease-out">
       {/* Top Header (No Upgrade button; includes quick Light/Dark toggle) */}
       <header
         className={`${
           stickyHeader ? 'sticky top-0 z-40' : 'relative z-40'
-        } h-16 bg-white dark:bg-[#0A082D] pl-3 pr-3 sm:pr-4 flex items-center justify-between gap-3`}
+        } h-16 bg-white dark:bg-[#0A082D] pl-3 pr-3 sm:pr-4 flex items-center justify-between gap-3 transition-colors duration-200 ease-out`}
       >
         {/* Left: Fixed Hamburger (aligned with sidebar icons at left 12px + w-10) + Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
@@ -352,7 +353,7 @@ export default function MainLayout({
                       <span>Thư mục</span>
                     </button>
                     <Link
-                      to="/library?tab=groups"
+                      to="/study-groups?create=1"
                       role="menuitem"
                       className="flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
                     >
@@ -511,7 +512,7 @@ export default function MainLayout({
         {/* Desktop Sidebar */}
         {!hideSidebar && (
           <aside
-            className={`hidden lg:flex flex-col bg-white dark:bg-[#0A082D] sticky top-16 h-[calc(100vh-4rem)] shrink-0 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-3 py-3 transition-[width] duration-200 ease-out ${
+            className={`hidden lg:flex flex-col bg-white dark:bg-[#0A082D] sticky top-16 h-[calc(100vh-4rem)] shrink-0 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-3 py-3 transition-[width,background-color,border-color,color] duration-200 ease-out ${
               sidebarCollapsed ? 'w-[64px]' : 'w-[233px]'
             }`}
           >
@@ -551,7 +552,7 @@ export default function MainLayout({
           </nav>
 
           {/* Divider */}
-          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
 
           {/* "Bắt đầu tại đây" — expands downward & pushes items below */}
           <div>
@@ -590,7 +591,7 @@ export default function MainLayout({
           </div>
 
           {/* Divider */}
-          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
 
           {/* "Thư mục của bạn" */}
           <div>
@@ -631,7 +632,7 @@ export default function MainLayout({
           {/* Admin shortcut if applicable */}
           {workspaceItems.length > 0 && (
             <>
-              <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+              <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
               <div>
                 <div
                   className={`overflow-hidden transition-all duration-200 ease-out ${
@@ -663,7 +664,7 @@ export default function MainLayout({
             onClick={() => setMobileDrawerOpen(false)}
           />
           <aside
-            className={`relative w-[245px] max-w-[82vw] bg-white dark:bg-[#0A082D] h-full shadow-2xl flex flex-col justify-between p-3 z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`relative w-[245px] max-w-[82vw] bg-white dark:bg-[#0A082D] h-full shadow-2xl flex flex-col justify-between p-3 z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transform transition-[transform,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
           >
@@ -692,7 +693,7 @@ export default function MainLayout({
                   {primaryNavItems.map((item) => renderFixedRailItem(item, false))}
                 </nav>
 
-                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
                 <p className="px-2.5 mb-3.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1]">
                   Bắt đầu tại đây
                 </p>
@@ -715,7 +716,7 @@ export default function MainLayout({
                   </button>
                 </nav>
 
-                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
                 <p className="px-2.5 mb-3.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1]">
                   Thư mục của bạn
                 </p>
@@ -736,7 +737,7 @@ export default function MainLayout({
 
                 {workspaceItems.length > 0 && (
                   <>
-                    <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856]" />
+                    <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
                     <nav className="space-y-1.5">
                       {workspaceItems.map((item) => renderFixedRailItem(item, false))}
                     </nav>
@@ -789,6 +790,11 @@ export default function MainLayout({
         open={sidebarFolderModalOpen}
         initialFolder={null}
         onClose={() => setSidebarFolderModalOpen(false)}
+        onSaved={(created) => {
+          if (created?.id) {
+            navigate(`/folders/${created.id}`);
+          }
+        }}
       />
 
       {/* Quick Join Live Game Modal */}

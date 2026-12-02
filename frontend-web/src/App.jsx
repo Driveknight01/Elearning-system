@@ -7,6 +7,9 @@ import UserProfilePage from './pages/UserProfilePage';
 import SettingsPage from './pages/SettingsPage';
 import LandingExplorePage from './pages/LandingExplorePage';
 import LibraryPage from './pages/LibraryPage';
+import FolderDetailPage from './pages/FolderDetailPage';
+import StudyGroupsPage from './pages/StudyGroupsPage';
+import StudyGroupDetailPage from './pages/StudyGroupDetailPage';
 import SetEditorPage from './pages/SetEditorPage';
 import SetDetailPage from './pages/SetDetailPage';
 import FlashcardStudyPage from './pages/FlashcardStudyPage';
@@ -21,6 +24,8 @@ import GemsGamePage from './pages/GemsGamePage';
 import LiveGameSelectPage from './pages/LiveGameSelectPage';
 import LiveJoinPage from './pages/LiveJoinPage';
 import LiveLobbyPage from './pages/LiveLobbyPage';
+import StudyWithFriendsPage from './pages/StudyWithFriendsPage';
+import GamesHubPage from './pages/GamesHubPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -71,6 +76,7 @@ function App() {
       <Route path="/sets/share/:shareToken/live/classic" element={<LiveLobbyPage />} />
       <Route path="/sets/share/:shareToken/live/blast" element={<LiveLobbyPage />} />
       <Route path="/sets/share/:shareToken/live/match" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/study-friends" element={<StudyWithFriendsPage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
       <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
       <Route path="/sets/:id/learn" element={<AdaptiveLearnPage />} />
@@ -85,6 +91,9 @@ function App() {
       <Route path="/sets/:id/live/classic" element={<LiveLobbyPage />} />
       <Route path="/sets/:id/live/blast" element={<LiveLobbyPage />} />
       <Route path="/sets/:id/live/match" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/study-friends" element={<StudyWithFriendsPage />} />
+      <Route path="/study-friends" element={<StudyWithFriendsPage />} />
+      <Route path="/games" element={<GamesHubPage />} />
       <Route path="/live/join" element={<LiveJoinPage />} />
       <Route path="/live/join/:pinCode" element={<LiveJoinPage />} />
       <Route path="/live/room/:pinCode" element={<LiveLobbyPage />} />
@@ -104,6 +113,42 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
             <LibraryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/folders/:folderId"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <FolderDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups/join/:inviteCode"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups/:groupId"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupDetailPage />
           </ProtectedRoute>
         }
       />

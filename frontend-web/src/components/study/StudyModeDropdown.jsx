@@ -7,7 +7,7 @@ import {
   TestModeIcon,
 } from '../sets/StudyModeSelector';
 
-function BlocksModeIcon({ className = 'w-5 h-5' }) {
+export function BlocksModeIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
       <rect x="4" y="4" width="4.5" height="4.5" rx="1" fill="#A5F3FC" />
@@ -23,7 +23,7 @@ function BlocksModeIcon({ className = 'w-5 h-5' }) {
   );
 }
 
-function BlastModeIcon({ className = 'w-5 h-5' }) {
+export function BlastModeIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
       <path
@@ -38,7 +38,7 @@ function BlastModeIcon({ className = 'w-5 h-5' }) {
   );
 }
 
-function MatchModeIcon({ className = 'w-5 h-5' }) {
+export function MatchModeIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
       <rect x="3.5" y="5" width="11" height="8.5" rx="2" fill="#4255FF" />
@@ -49,7 +49,7 @@ function MatchModeIcon({ className = 'w-5 h-5' }) {
   );
 }
 
-function GemsModeIcon({ className = 'w-5 h-5' }) {
+export function GemsModeIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
       <rect x="4.5" y="4.5" width="15" height="15" rx="3.5" fill="#4255FF" />

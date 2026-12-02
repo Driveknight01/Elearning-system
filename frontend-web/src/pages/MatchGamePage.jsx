@@ -13,6 +13,12 @@ import flashcardApi from '../api/flashcardApi';
 import gamesApi from '../api/gamesApi';
 import matchReadyArt from '../assets/match-ready-art.png';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
 import { useAuthStore } from '../store/useAuthStore';
 import {
   playMatchCorrectSound,
@@ -283,6 +289,15 @@ export default function MatchGamePage() {
   const effectiveToken = shareToken || queryToken || undefined;
 
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: setDetail?.id || (id ? Number(id) : null),
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'match',
+    modeLabel: 'Ghép thẻ',
+  });
   const [starredCardIds, setStarredCardIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -548,6 +563,14 @@ export default function MatchGamePage() {
       }
 
       const distinctWrongIds = Array.from(new Set(wrongCardIdsRef.current));
+      if (friends.isFriendsMode) {
+        friends.reportProgress({
+          progressPct: 100,
+          status: 'completed',
+          timeMs: roundedTimeMs,
+          missedCardIds: distinctWrongIds,
+        });
+      }
       setSubmittingScore(true);
 
       const submitAndFetchLeaderboard = async () => {
@@ -814,15 +837,24 @@ export default function MatchGamePage() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={handleOpenOptions}
-              title="Tùy chọn"
-              aria-label="Tùy chọn"
-              className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
+            {friends.isFriendsMode ? (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenOptions}
+                title="Tùy chọn"
+                aria-label="Tùy chọn"
+                className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+              >
+                <Settings className="w-5 h-5" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -941,7 +973,19 @@ export default function MatchGamePage() {
       )}
 
       {/* SCREEN 3: Result & Top 10 Leaderboard (Matches Screenshot 4) */}
-      {phase === 'finished' && (
+      {phase === 'finished' && friends.isFriendsMode && (
+        <StudyFriendsSummary
+          friends={friends}
+          modeKey="match"
+          setTitle={setDetail?.title || ''}
+          cards={setDetail?.cards || []}
+          yourTimeMs={elapsedMs + penaltyMs}
+          yourMissedCardIds={Array.from(new Set(wrongCardIdsRef.current))}
+          onStudyAgain={() => handleStartGame()}
+          onClose={() => navigate(backToDetailUrl)}
+        />
+      )}
+      {phase === 'finished' && !friends.isFriendsMode && (
         <>
           <ConfettiCelebration burstKey={confettiBurstKey} />
 
@@ -1156,6 +1200,14 @@ export default function MatchGamePage() {
           {toast.message}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Ghép thẻ"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

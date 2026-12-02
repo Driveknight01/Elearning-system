@@ -29,6 +29,12 @@ import blastStepStreakArt from '../assets/blast-step-streak.jpg';
 import blastStepPowerupsArt from '../assets/blast-step-powerups.jpg';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
 import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
+import {
   AsteroidSvg,
   SHIP_SKINS,
   ShipAvatarSvg,
@@ -253,6 +259,15 @@ function BlastGamePageInner() {
   const effectiveToken = shareToken || queryToken || undefined;
 
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: setDetail?.id || (id ? Number(id) : null),
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'blast',
+    modeLabel: 'Blast',
+  });
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -486,6 +501,16 @@ function BlastGamePageInner() {
     setLeaderboardError('');
     const tokenForSubCalls = effectiveToken || setDetail?.shareToken || undefined;
     const distinctWrong = Array.from(new Set(wrongCardIdsRef.current));
+    if (friends.isFriendsMode) {
+      friends.reportProgress({
+        progressPct: 100,
+        status: 'completed',
+        score: scoreRef.current,
+        timeMs: Number(options.durationSec) * 1000,
+        missedCardIds: distinctWrong,
+        knownCardIds: Array.from(new Set(knownCardIdsRef.current)),
+      });
+    }
 
     try {
       if (isAuthenticated) {
@@ -1560,15 +1585,26 @@ function BlastGamePageInner() {
                     <VolumeX className="w-5 h-5" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={openOptionsModal}
-                  aria-label="Tùy chọn"
-                  className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                >
-                  <Settings className="w-5 h-5" />
-                </button>
+                {!friends.isFriendsMode && (
+                  <button
+                    type="button"
+                    onClick={openOptionsModal}
+                    aria-label="Tùy chọn"
+                    className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  >
+                    <Settings className="w-5 h-5" />
+                  </button>
+                )}
               </>
+            )}
+
+            {friends.isFriendsMode && (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
             )}
 
             <button
@@ -1684,15 +1720,17 @@ function BlastGamePageInner() {
             Chơi
           </button>
 
-          <div className="mt-3 grid grid-cols-2 gap-3 max-w-[474px] w-full">
-            <button
-              type="button"
-              onClick={openOptionsModal}
-              className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-              <span>Tùy chọn</span>
-            </button>
+          <div className={`mt-3 grid gap-3 max-w-[474px] w-full ${friends.isFriendsMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {!friends.isFriendsMode && (
+              <button
+                type="button"
+                onClick={openOptionsModal}
+                className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+                <span>Tùy chọn</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -2244,7 +2282,19 @@ function BlastGamePageInner() {
       )}
 
       {/* SCREEN 3: Quizlet-Style Animated Result, Term Progress & Top 10 Leaderboard */}
-      {phase === 'finished' && (() => {
+      {phase === 'finished' && friends.isFriendsMode && (
+        <StudyFriendsSummary
+          friends={friends}
+          modeKey="blast"
+          setTitle={setDetail?.title || ''}
+          cards={setDetail?.cards || []}
+          yourScore={score}
+          yourMissedCardIds={Array.from(new Set(wrongCardIdsRef.current))}
+          onStudyAgain={() => handleStartBlast(options)}
+          onClose={() => navigate(backToDetailUrl)}
+        />
+      )}
+      {phase === 'finished' && !friends.isFriendsMode && (() => {
         const bestScore = Math.max(score, leaderboard?.entries?.[0]?.score || 0);
         const animScore = Math.round(score * animatedResultProgress);
         const animBest = Math.round(bestScore * animatedResultProgress);
@@ -2785,6 +2835,14 @@ function BlastGamePageInner() {
           {toast}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Blast"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

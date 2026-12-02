@@ -36,6 +36,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  TrendingUp,
   Volume2,
   X,
 } from 'lucide-react';
@@ -61,6 +62,7 @@ import {
   recordCardStudyExposure,
   resetCardStudyStats,
 } from '../utils/cardStatsStorage';
+import { getActiveFriendsSession } from '../utils/studyFriendsSession';
 
 const VISIBILITY_BADGE = {
   PUBLIC: {
@@ -649,7 +651,20 @@ export default function SetDetailPage() {
     if (mode?.key === 'match') {
       unlockAudio();
     }
+    const setKey = setDetail?.id || id || shareToken;
     if (mode?.key === 'flashcards') {
+      const activeSid = getActiveFriendsSession(user, setKey, 'flashcards');
+      if (activeSid) {
+        const base = shareToken
+          ? `/sets/share/${encodeURIComponent(shareToken)}/flashcards`
+          : `/sets/${setDetail?.id || id}/flashcards`;
+        const params = new URLSearchParams();
+        if (queryToken) params.set('token', queryToken);
+        params.set('mode', 'basic');
+        params.set('friendsSession', activeSid);
+        navigate(`${base}?${params.toString()}`);
+        return;
+      }
       navigate(getFlashcardStudyUrl());
       return;
     }
@@ -660,14 +675,23 @@ export default function SetDetailPage() {
       mode?.key === 'blast' ||
       mode?.key === 'blocks' ||
       mode?.key === 'gems' ||
-      mode?.key === 'live'
+      mode?.key === 'live' ||
+      mode?.key === 'study-friends'
     ) {
       const subPath = mode.key;
       const base = shareToken
         ? `/sets/share/${encodeURIComponent(shareToken)}/${subPath}`
         : `/sets/${setDetail?.id || id}/${subPath}`;
-      const url = queryToken ? `${base}?token=${encodeURIComponent(queryToken)}` : base;
-      navigate(url);
+      const params = new URLSearchParams();
+      if (queryToken) params.set('token', queryToken);
+      if (subPath !== 'live' && subPath !== 'study-friends') {
+        const activeSid = getActiveFriendsSession(user, setKey, subPath);
+        if (activeSid) {
+          params.set('friendsSession', activeSid);
+        }
+      }
+      const qs = params.toString();
+      navigate(qs ? `${base}?${qs}` : base);
       return;
     }
     showToast(
@@ -1081,8 +1105,15 @@ export default function SetDetailPage() {
                   </div>
                 </div>
 
-                {/* Star Rating Summary (Matches Image 3; opens Rating Popup on click) */}
-                <div className="flex items-center">
+                {/* Studiers Today Counter (only shown when > 0 in last 24h) + Star Rating Summary */}
+                <div className="flex flex-wrap items-center gap-4">
+                  {Number(setDetail.studiersToday || 0) > 0 && (
+                    <div className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+                      <TrendingUp className="w-4 h-4 text-[#F43F5E]" strokeWidth={2.5} />
+                      <span>{Number(setDetail.studiersToday)} người học hôm nay</span>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1093,8 +1124,9 @@ export default function SetDetailPage() {
                   >
                     <Star className="w-4.5 h-4.5 fill-[#FFCD1F] text-[#FFCD1F]" />
                     <span>
-                      {Number(setDetail.avgRating || 0).toFixed(1)} ({setDetail.ratingCount || 0}{' '}
-                      đánh giá)
+                      {Number(setDetail.ratingCount || 0) > 0
+                        ? `${Number(setDetail.avgRating || 0).toFixed(1)} (${setDetail.ratingCount} đánh giá)`
+                        : 'Để lại đánh giá đầu tiên'}
                     </span>
                   </button>
                 </div>
@@ -1643,9 +1675,9 @@ export default function SetDetailPage() {
           <form
             onSubmit={handleSubmitRating}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[560px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden"
+            className="w-full max-w-[630px] -translate-y-[55px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden"
           >
-            <div className="relative px-7 pt-7 pb-8">
+            <div className="relative px-7 pt-[38px] pb-[42px]">
               <button
                 type="button"
                 onClick={() => !submittingRating && setRatingModalOpen(false)}

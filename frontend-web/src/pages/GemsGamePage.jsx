@@ -27,6 +27,12 @@ import charmsStep6Rocks from '../assets/charms-step-6-rocks.png';
 import charmsStep7ClearRocks from '../assets/charms-step-7-clear-rocks.jpg';
 import charmsStep8Overload from '../assets/charms-step-8-overload.jpg';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import {
@@ -703,6 +709,15 @@ export default function GemsGamePage() {
   const effectiveToken = shareToken || queryToken;
 
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: setDetail?.id || (id ? Number(id) : null),
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'gems',
+    modeLabel: 'Đá quý',
+  });
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -979,6 +994,16 @@ export default function GemsGamePage() {
     const tokenForSubCalls = effectiveToken || setDetail?.shareToken || undefined;
     const distinctWrong = Array.from(new Set(wrongCardIdsRef.current));
     const elapsedMs = Math.max(1000, Date.now() - (startTimeRef.current || Date.now()));
+    if (friends.isFriendsMode) {
+      friends.reportProgress({
+        progressPct: 100,
+        status: 'completed',
+        score: scoreRef.current,
+        timeMs: elapsedMs,
+        missedCardIds: distinctWrong,
+        knownCardIds: Array.from(new Set(knownCardIdsRef.current)),
+      });
+    }
 
     try {
       if (isAuthenticated) {
@@ -1653,15 +1678,26 @@ export default function GemsGamePage() {
                     <VolumeX className="w-5 h-5" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={openOptionsModal}
-                  aria-label="Tùy chọn"
-                  className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                >
-                  <Settings className="w-5 h-5" />
-                </button>
+                {!friends.isFriendsMode && (
+                  <button
+                    type="button"
+                    onClick={openOptionsModal}
+                    aria-label="Tùy chọn"
+                    className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  >
+                    <Settings className="w-5 h-5" />
+                  </button>
+                )}
               </>
+            )}
+
+            {friends.isFriendsMode && (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
             )}
 
             <button
@@ -1698,15 +1734,17 @@ export default function GemsGamePage() {
               Bắt đầu
             </button>
 
-            <div className="mt-3.5 grid grid-cols-2 gap-3 max-w-[486px] w-full">
-              <button
-                type="button"
-                onClick={openOptionsModal}
-                className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Settings className="w-5 h-5" />
-                <span>Tùy chọn</span>
-              </button>
+            <div className={`mt-3.5 grid gap-3 max-w-[486px] w-full ${friends.isFriendsMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {!friends.isFriendsMode && (
+                <button
+                  type="button"
+                  onClick={openOptionsModal}
+                  className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Settings className="w-5 h-5" />
+                  <span>Tùy chọn</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2146,7 +2184,19 @@ export default function GemsGamePage() {
       )}
 
       {/* SCREEN 3: Blast/Blocks-Style Animated Result Screen & Top 10 Leaderboard */}
-      {phase === 'finished' && (() => {
+      {phase === 'finished' && friends.isFriendsMode && (
+        <StudyFriendsSummary
+          friends={friends}
+          modeKey="gems"
+          setTitle={setDetail?.title || ''}
+          cards={setDetail?.cards || []}
+          yourScore={score}
+          yourMissedCardIds={Array.from(new Set(wrongCardIdsRef.current))}
+          onStudyAgain={handleStartCharms}
+          onClose={() => navigate(backToDetailUrl)}
+        />
+      )}
+      {phase === 'finished' && !friends.isFriendsMode && (() => {
         const displayBest = Math.max(score, bestScore, leaderboard?.entries?.[0]?.score || 0);
         const animScore = Math.round(score * animatedResultProgress);
         const animBest = Math.round(displayBest * animatedResultProgress);
@@ -2742,6 +2792,14 @@ export default function GemsGamePage() {
           {toast}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Đá quý"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

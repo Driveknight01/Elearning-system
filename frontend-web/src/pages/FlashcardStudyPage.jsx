@@ -33,6 +33,16 @@ import studyApi from '../api/studyApi';
 import FlashcardOptionsModal from '../components/study/FlashcardOptionsModal';
 import FlashcardStudySummary from '../components/study/FlashcardStudySummary';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
+import {
+  fetchCurrentUserFriendsCheckpoint,
+  syncProgressToServer,
+} from '../utils/studyFriendsSession';
 import { LearnModeIcon as DetailLearnModeIcon } from '../components/sets/StudyModeSelector';
 import { useAuthStore } from '../store/useAuthStore';
 import { recordCardStudyExposure } from '../utils/cardStatsStorage';
@@ -294,6 +304,15 @@ export default function FlashcardStudyPage() {
   const lastReviewPromiseRef = useRef(null);
 
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: setDetail?.id || (id ? Number(id) : null),
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'flashcards',
+    modeLabel: 'Thẻ ghi nhớ',
+  });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [toast, setToast] = useState(null);
@@ -324,6 +343,36 @@ export default function FlashcardStudyPage() {
   const [stillLearningCardIds, setStillLearningCardIds] = useState([]);
   const [undoStack, setUndoStack] = useState([]);
   const [sessionCompleted, setSessionCompleted] = useState(false);
+
+  // Sync live progress percentage to Study with Friends sidebar ring
+  useEffect(() => {
+    if (loading || !friends.isFriendsMode || queueIds.length === 0) return;
+    const processed = knowCardIds.length + stillLearningCardIds.length;
+    const pct = sessionCompleted
+      ? 100
+      : Math.min(100, Math.round((processed / queueIds.length) * 100));
+    const accuracyPct =
+      processed > 0
+        ? Math.round((knowCardIds.length / processed) * 100)
+        : sessionCompleted
+        ? 100
+        : undefined;
+    friends.reportProgress({
+      progressPct: pct,
+      status: sessionCompleted || pct >= 100 ? 'completed' : 'studying',
+      ...(accuracyPct !== undefined ? { accuracyPct } : {}),
+      knownCardIds: knowCardIds,
+      missedCardIds: stillLearningCardIds,
+    });
+  }, [
+    loading,
+    friends.isFriendsMode,
+    queueIds.length,
+    knowCardIds,
+    stillLearningCardIds,
+    sessionCompleted,
+    friends.reportProgress,
+  ]);
 
   // FSRS & DKT state
   const [fsrsCardMap, setFsrsCardMap] = useState({});
@@ -382,8 +431,11 @@ export default function FlashcardStudyPage() {
 
   const storageKey = useMemo(() => {
     const userPart = user?.id ? `u${user.id}_` : 'guest_';
+    if (friends.isFriendsMode && friends.sessionId) {
+      return `${userPart}friends_${friends.sessionId}`;
+    }
     return `${userPart}set_${setDetail?.id || id || shareToken || 'smart'}`;
-  }, [user?.id, setDetail?.id, id, shareToken]);
+  }, [user?.id, friends.isFriendsMode, friends.sessionId, setDetail?.id, id, shareToken]);
 
   const resetFlipToFrontInstant = useCallback(() => {
     setSkipTransition(true);
@@ -432,11 +484,60 @@ export default function FlashcardStudyPage() {
         if (cancelled) return;
         setStarredCardIds(initialStarred);
 
-        const uKey = `${user?.id ? `u${user.id}_` : 'guest_'}set_${data?.id || id || shareToken}`;
+        const userPart = user?.id ? `u${user.id}_` : 'guest_';
+        const uKey =
+          friends.isFriendsMode && friends.sessionId
+            ? `${userPart}friends_${friends.sessionId}`
+            : `${userPart}set_${data?.id || id || shareToken}`;
         const localSaved = readLocalStudyState(uKey);
-        const saved = serverResume || localSaved;
+        let friendsServerSaved = null;
+        if (friends.isFriendsMode && friends.sessionId) {
+          friendsServerSaved = await fetchCurrentUserFriendsCheckpoint(friends.sessionId, user);
+          if (cancelled) return;
+        }
+        const pickNewer = (a, b) => {
+          if (!a) return b || null;
+          if (!b) return a;
+          const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+          const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+          return tb >= ta ? b : a;
+        };
+        const saved = friends.isFriendsMode
+          ? pickNewer(localSaved, friendsServerSaved)
+          : pickNewer(localSaved, serverResume);
 
-        if (requestedMode === 'fsrs' && isAuthenticated) {
+        if (friends.isFriendsMode) {
+          setSortingMode('basic');
+          const validIds = new Set(defaultQueue);
+          const restoredQueue = Array.isArray(saved?.queueIds)
+            ? saved.queueIds.filter((cid) => validIds.has(cid))
+            : [];
+          const restoredKnow = (saved?.knowCardIds || []).filter((cid) => validIds.has(cid));
+          const restoredStill = (saved?.stillLearningCardIds || []).filter((cid) => validIds.has(cid));
+
+          if (restoredQueue.length > 0) {
+            setQueueIds(restoredQueue);
+            setKnowCardIds(restoredKnow);
+            setStillLearningCardIds(restoredStill);
+            if (saved.completed) {
+              setCurrentIndex(Math.max(0, restoredQueue.length - 1));
+              setSessionCompleted(true);
+            } else {
+              const safeIdx = Math.min(saved.currentIndex || 0, restoredQueue.length - 1);
+              setCurrentIndex(Math.max(0, safeIdx));
+              setSessionCompleted(false);
+            }
+          } else {
+            setQueueIds(defaultQueue);
+            setCurrentIndex(0);
+            setKnowCardIds([]);
+            setStillLearningCardIds([]);
+            setSessionCompleted(false);
+          }
+          if (saved?.frontSide) setFrontSide(saved.frontSide);
+          if (typeof saved?.autoPlayTts === 'boolean') setAutoPlayTts(saved.autoPlayTts);
+          if (typeof saved?.showBothSides === 'boolean') setShowBothSides(saved.showBothSides);
+        } else if (requestedMode === 'fsrs' && isAuthenticated) {
           setSortingMode('fsrs');
         } else if (requestedMode === 'browsing' || requestedMode === 'basic') {
           setSortingMode(requestedMode);
@@ -607,14 +708,25 @@ export default function FlashcardStudyPage() {
       };
       writeLocalStudyState(storageKey, snapshot);
 
-      if (isAuthenticated && (snapshot.sortingMode === 'basic' || snapshot.sortingMode === 'browsing')) {
+      if (friends.isFriendsMode && friends.sessionId) {
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+          syncProgressToServer(friends.sessionId, user, {
+            checkpointState: snapshot,
+          }).catch(() => {});
+        }, 350);
+      } else if (
+        !friends.isFriendsMode &&
+        isAuthenticated &&
+        (snapshot.sortingMode === 'basic' || snapshot.sortingMode === 'browsing')
+      ) {
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(() => {
           flashcardApi
             .saveResumeState(
               setDetail.id,
               {
-                lastStudyMode: 'FLASHCARDS',
+                studyMode: 'FLASHCARDS',
                 resumeStateJson: {
                   currentCardIndex: snapshot.currentIndex,
                   flashcardSorting: snapshot,
@@ -1392,7 +1504,7 @@ export default function FlashcardStudyPage() {
 
           {/* Right: Turn into questions + Settings + Close */}
           <div className="flex items-center justify-end justify-self-end gap-2">
-            {sortingMode !== 'fsrs' && (
+            {sortingMode !== 'fsrs' && !friends.isFriendsMode && (
               <div className="relative hidden sm:block group">
                 <button
                   type="button"
@@ -1441,15 +1553,24 @@ export default function FlashcardStudyPage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setOptionsModalOpen(true)}
-              title="Tùy chọn"
-              aria-label="Tùy chọn"
-              className="w-9 h-9 rounded-full hover:bg-[#EDEFF4] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
+            {friends.isFriendsMode ? (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setOptionsModalOpen(true)}
+                title="Tùy chọn"
+                aria-label="Tùy chọn"
+                className="w-9 h-9 rounded-full hover:bg-[#EDEFF4] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+              >
+                <Settings className="w-5 h-5" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -1493,6 +1614,23 @@ export default function FlashcardStudyPage() {
               Quay lại chi tiết bộ thẻ
             </button>
           </div>
+        ) : sessionCompleted && friends.isFriendsMode ? (
+          <StudyFriendsSummary
+            friends={friends}
+            modeKey="flashcards"
+            setTitle={setDetail?.title || ''}
+            cards={allCards}
+            yourAccuracy={
+              knowCardIds.length + stillLearningCardIds.length > 0
+                ? Math.round(
+                    (knowCardIds.length / (knowCardIds.length + stillLearningCardIds.length)) * 100
+                  )
+                : 100
+            }
+            yourMissedCardIds={stillLearningCardIds}
+            onStudyAgain={handleRestart}
+            onClose={() => navigate(backToDetailUrl)}
+          />
         ) : sessionCompleted ? (
           <div className="w-full">
             <FlashcardStudySummary
@@ -2260,6 +2398,14 @@ export default function FlashcardStudyPage() {
           {toast.message}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Thẻ ghi nhớ"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

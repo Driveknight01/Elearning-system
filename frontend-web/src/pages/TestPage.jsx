@@ -16,6 +16,12 @@ import assessmentApi from '../api/assessmentApi';
 import flashcardApi from '../api/flashcardApi';
 import { useAuthStore } from '../store/useAuthStore';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
 import { recordCardStudyExposure } from '../utils/cardStatsStorage';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage } from '../utils/userHelpers';
@@ -242,6 +248,15 @@ export default function TestPage() {
 
   const [resolvedSetId, setResolvedSetId] = useState(id ? Number(id) : null);
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: resolvedSetId || setDetail?.id,
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'test',
+    modeLabel: 'Kiểm tra',
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -252,7 +267,7 @@ export default function TestPage() {
   const modeDropdownRef = useRef(null);
 
   // Setup / Options Modal ('INITIAL' when first entering from SetDetail; 'OPTIONS' once inside Test page)
-  const [setupModalOpen, setSetupModalOpen] = useState(true);
+  const [setupModalOpen, setSetupModalOpen] = useState(() => !searchParams.get('friendsSession'));
   const [setupModalMode, setSetupModalMode] = useState('INITIAL');
   const [questionFormatOpen, setQuestionFormatOpen] = useState(false);
   const [gradingOptionsOpen, setGradingOptionsOpen] = useState(false);
@@ -588,6 +603,33 @@ export default function TestPage() {
       }).length,
     [questions, responses]
   );
+
+  // Sync live progress & final graded result to Study with Friends session
+  useEffect(() => {
+    if (loading || !friends.isFriendsMode) return;
+    if (result) {
+      const missedIds = (result.results || [])
+        .filter((r) => !r.correct && r.cardId != null)
+        .map((r) => r.cardId);
+      const knownIds = (result.results || [])
+        .filter((r) => r.correct && r.cardId != null)
+        .map((r) => r.cardId);
+      friends.reportProgress({
+        progressPct: 100,
+        status: 'completed',
+        accuracyPct: Math.round(Number(result.scorePercent || 0)),
+        missedCardIds: missedIds,
+        knownCardIds: knownIds,
+      });
+      return;
+    }
+    if (questions.length === 0) return;
+    const pct = Math.min(99, Math.round((answeredCount / questions.length) * 100));
+    friends.reportProgress({
+      progressPct: pct,
+      status: 'studying',
+    });
+  }, [loading, friends.isFriendsMode, result, questions.length, answeredCount, friends.reportProgress]);
 
   const scrollToQuestion = (qIndex) => {
     const el = document.getElementById(`test-q-${qIndex}`);
@@ -937,18 +979,27 @@ export default function TestPage() {
                   In bài kiểm tra
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftConfig(config);
-                    setSetupModalMode('OPTIONS');
-                    setSetupModalOpen(true);
-                  }}
-                  className="p-2 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                  title="Tùy chọn"
-                >
-                  <Settings className="w-5 h-5" />
-                </button>
+                {friends.isFriendsMode ? (
+                  <StudyFriendsHeaderButton
+                    participants={friends.participants}
+                    identity={friends.identity}
+                    active={friends.sidebarOpen}
+                    onClick={() => friends.setSidebarOpen(true)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftConfig(config);
+                      setSetupModalMode('OPTIONS');
+                      setSetupModalOpen(true);
+                    }}
+                    className="p-2 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                    title="Tùy chọn"
+                  >
+                    <Settings className="w-5 h-5" />
+                  </button>
+                )}
               </>
             )}
 
@@ -1126,6 +1177,19 @@ export default function TestPage() {
                   Thử lại
                 </button>
               </div>
+            ) : result && friends.isFriendsMode ? (
+              <StudyFriendsSummary
+                friends={friends}
+                modeKey="test"
+                setTitle={setDetail?.title || ''}
+                cards={setDetail?.cards || []}
+                yourAccuracy={Math.round(Number(result.scorePercent || 0))}
+                yourMissedCardIds={(result.results || [])
+                  .filter((r) => !r.correct && r.cardId != null)
+                  .map((r) => r.cardId)}
+                onStudyAgain={() => loadTest()}
+                onClose={() => navigate(backUrl)}
+              />
             ) : result ? (
               /* ===============================================================
                  GRADED RESULT SCREEN (Matches Images 1, 2, 3, 4)
@@ -2898,6 +2962,14 @@ export default function TestPage() {
           )}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Kiểm tra"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

@@ -22,6 +22,12 @@ import blocksStepPlaceArt from '../assets/blocks-step-place.png';
 import blocksStepPiecesArt from '../assets/blocks-step-pieces.jpg';
 import blocksStepScoreArt from '../assets/blocks-step-score.jpg';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import {
@@ -381,6 +387,15 @@ export default function BlocksGamePage() {
   const effectiveToken = shareToken || queryToken || undefined;
 
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: setDetail?.id || (id ? Number(id) : null),
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'blocks',
+    modeLabel: 'Khối hộp',
+  });
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -646,6 +661,16 @@ export default function BlocksGamePage() {
     const tokenForSubCalls = effectiveToken || setDetail?.shareToken || undefined;
     const distinctWrong = Array.from(new Set(wrongCardIdsRef.current));
     const elapsedMs = Math.max(1000, Date.now() - (startTimeRef.current || Date.now()));
+    if (friends.isFriendsMode) {
+      friends.reportProgress({
+        progressPct: 100,
+        status: 'completed',
+        score: scoreRef.current,
+        timeMs: elapsedMs,
+        missedCardIds: distinctWrong,
+        knownCardIds: Array.from(new Set(knownCardIdsRef.current)),
+      });
+    }
 
     try {
       if (isAuthenticated) {
@@ -1147,15 +1172,26 @@ export default function BlocksGamePage() {
                     <VolumeX className="w-5 h-5" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={openOptionsModal}
-                  aria-label="Tùy chọn"
-                  className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                >
-                  <Settings className="w-5 h-5" />
-                </button>
+                {!friends.isFriendsMode && (
+                  <button
+                    type="button"
+                    onClick={openOptionsModal}
+                    aria-label="Tùy chọn"
+                    className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  >
+                    <Settings className="w-5 h-5" />
+                  </button>
+                )}
               </>
+            )}
+
+            {friends.isFriendsMode && (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
             )}
 
             <button
@@ -1529,7 +1565,19 @@ export default function BlocksGamePage() {
       )}
 
       {/* SCREEN 3: Blast-Style Animated Result, Term Progress Donut & Top 10 Leaderboard */}
-      {phase === 'finished' && (() => {
+      {phase === 'finished' && friends.isFriendsMode && (
+        <StudyFriendsSummary
+          friends={friends}
+          modeKey="blocks"
+          setTitle={setDetail?.title || ''}
+          cards={setDetail?.cards || []}
+          yourScore={score}
+          yourMissedCardIds={Array.from(new Set(wrongCardIdsRef.current))}
+          onStudyAgain={handleStartBlocks}
+          onClose={() => navigate(backToDetailUrl)}
+        />
+      )}
+      {phase === 'finished' && !friends.isFriendsMode && (() => {
         const displayBest = Math.max(score, bestScore, leaderboard?.entries?.[0]?.score || 0);
         const animScore = Math.round(score * animatedResultProgress);
         const animBest = Math.round(displayBest * animatedResultProgress);
@@ -2133,6 +2181,14 @@ export default function BlocksGamePage() {
           {toast}
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Khối hộp"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }

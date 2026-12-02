@@ -32,6 +32,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 
 /**
@@ -106,11 +107,23 @@ public class SetInteractionService {
         flashcardSetService.assertCanView(set, shareToken, flashcardSetService.isOwnerOrAdmin(set, currentUser));
 
         UserSetInteraction interaction = getOrCreateInteraction(currentUser.getId(), set);
-        interaction.setLastStudyMode(request.getStudyMode());
+        if (request.getStudyMode() != null) {
+            interaction.setLastStudyMode(request.getStudyMode());
+        }
         interaction.setLastAccessedAt(Instant.now());
-        interaction.setResumeStateJson(
-                request.getResumeStateJson() != null ? new HashMap<>(request.getResumeStateJson()) : new HashMap<>()
-        );
+        Map<String, Object> mergedResume = interaction.getResumeStateJson() != null
+                ? new HashMap<>(interaction.getResumeStateJson())
+                : new HashMap<>();
+        if (request.getResumeStateJson() != null) {
+            request.getResumeStateJson().forEach((k, v) -> {
+                if (v == null) {
+                    mergedResume.remove(k);
+                } else {
+                    mergedResume.put(k, v);
+                }
+            });
+        }
+        interaction.setResumeStateJson(mergedResume);
         UserSetInteraction persisted = userSetInteractionRepository.saveAndFlush(interaction);
         return toInteractionResponse(persisted, false);
     }

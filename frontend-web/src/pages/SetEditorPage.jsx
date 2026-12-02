@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -26,6 +26,13 @@ import flashcardApi from '../api/flashcardApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 import { createDraftCard, normalizePrefillData } from '../utils/bulkCardParser';
+import {
+  getSetDraftById,
+  hasDraftContent,
+  loadSetDrafts,
+  removeSetDraft,
+  upsertSetDraft,
+} from '../utils/setDraftStorage';
 
 const VISIBILITY_META = {
   PUBLIC: { label: 'Công khai', icon: Globe },
@@ -35,11 +42,14 @@ const VISIBILITY_META = {
 
 export default function SetEditorPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuthStore();
 
   const isEditMode = Boolean(id);
+  const requestedDraftId = !isEditMode ? searchParams.get('draftId') : null;
+  const forceNewDraft = !isEditMode && searchParams.get('new') === '1';
   const prefillData = !isEditMode ? location.state?.prefillData : null;
 
   // Form states
@@ -83,11 +93,37 @@ export default function SetEditorPage() {
   const [dragIdx, setDragIdx] = useState(null);
   const [dragOverIdx, setDragOverIdx] = useState(null);
 
-  // Sticky bar on scroll + Draft auto-save/restore
+  // Sticky bar on scroll + Draft auto-save/restore (both Create and Edit modes)
   const [isScrolled, setIsScrolled] = useState(false);
   const [draftToastOpen, setDraftToastOpen] = useState(false);
-  const [draftHydrated, setDraftHydrated] = useState(isEditMode || Boolean(prefillData));
-  const draftStorageKey = `smartflash_set_draft_${user?.id || 'guest'}`;
+  const [draftHydrated, setDraftHydrated] = useState(Boolean(prefillData));
+  const [activeDraftId, setActiveDraftId] = useState(() =>
+    isEditMode ? `edit_${id}` : requestedDraftId || `create_${Date.now()}`
+  );
+  const editBaselineRef = useRef(null);
+  const editOriginalDataRef = useRef(null);
+  const userIdKey = user?.id || 'guest';
+
+  const serializeEditorSnapshot = (data) =>
+    JSON.stringify({
+      title: data.title || '',
+      description: data.description || '',
+      categoryId: data.categoryId || '',
+      visibility: data.visibility || 'PUBLIC',
+      termLang: data.termLang || '',
+      defLang: data.defLang || '',
+      tags: Array.isArray(data.tags) ? data.tags : [],
+      cards: (data.cards || []).map((c) => ({
+        id: c.id || null,
+        term: c.term || '',
+        definition: c.definition || '',
+        hint: c.hint || '',
+        imageUrl: c.imageUrl || '',
+        audioUrl: c.audioUrl || '',
+        conceptTag: c.conceptTag || '',
+        imageSide: c.imageSide || 'definition',
+      })),
+    });
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 72);
@@ -96,87 +132,145 @@ export default function SetEditorPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Restore saved draft in Create mode (unless AI Chatbot prefillData is provided)
+  // Restore saved draft in Create mode (unless AI Chatbot prefillData or ?new=1 is provided)
   useEffect(() => {
-    if (isEditMode || prefillData) {
+    if (isEditMode) return;
+    if (prefillData) {
+      setActiveDraftId(`create_${Date.now()}`);
       setDraftHydrated(true);
       return;
     }
+    if (forceNewDraft) {
+      setActiveDraftId(`create_${Date.now()}`);
+      setTitle('');
+      setDescription('');
+      setCategoryId('');
+      setVisibility('PUBLIC');
+      setTermLang('');
+      setDefLang('');
+      setTags([]);
+      setSourceType('MANUAL');
+      setCards([createDraftCard(), createDraftCard()]);
+      setDraftToastOpen(false);
+      setDraftHydrated(true);
+      return;
+    }
+
     try {
-      const raw = localStorage.getItem(draftStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const hasCardsContent =
-          Array.isArray(parsed?.cards) &&
-          parsed.cards.some(
-            (c) => c?.term?.trim() || c?.definition?.trim() || c?.imageUrl
-          );
-        const hasMetaContent = Boolean(
-          parsed?.title?.trim() || parsed?.description?.trim()
-        );
-        if (hasCardsContent || hasMetaContent) {
-          setTitle(parsed.title || '');
-          setDescription(parsed.description || '');
-          setCategoryId(parsed.categoryId || '');
-          setVisibility(parsed.visibility || 'PUBLIC');
-          setTermLang(parsed.termLang || '');
-          setDefLang(parsed.defLang || '');
-          setTags(Array.isArray(parsed.tags) ? parsed.tags : []);
-          setSourceType(parsed.sourceType || 'MANUAL');
-          if (Array.isArray(parsed.cards) && parsed.cards.length > 0) {
-            setCards(parsed.cards.map((c) => createDraftCard(c)));
-          }
+      let targetDraft = null;
+      if (requestedDraftId) {
+        targetDraft = getSetDraftById(userIdKey, requestedDraftId);
+      } else {
+        const allDrafts = loadSetDrafts(userIdKey);
+        targetDraft = allDrafts.find((d) => d.mode === 'create') || null;
+      }
+
+      if (targetDraft && hasDraftContent(targetDraft)) {
+        setActiveDraftId(targetDraft.draftId);
+        setTitle(targetDraft.title || '');
+        setDescription(targetDraft.description || '');
+        setCategoryId(targetDraft.categoryId || '');
+        setVisibility(targetDraft.visibility || 'PUBLIC');
+        setTermLang(targetDraft.termLang || '');
+        setDefLang(targetDraft.defLang || '');
+        setTags(Array.isArray(targetDraft.tags) ? targetDraft.tags : []);
+        setSourceType(targetDraft.sourceType || 'MANUAL');
+        if (Array.isArray(targetDraft.cards) && targetDraft.cards.length > 0) {
+          setCards(targetDraft.cards.map((c) => createDraftCard(c)));
+        }
+        if (!requestedDraftId) {
           setDraftToastOpen(true);
         }
+      } else {
+        setActiveDraftId(requestedDraftId || `create_${Date.now()}`);
       }
     } catch {
       // Ignore malformed draft
     } finally {
       setDraftHydrated(true);
     }
-  }, [isEditMode, prefillData, draftStorageKey]);
+  }, [isEditMode, prefillData, forceNewDraft, requestedDraftId, userIdKey]);
 
-  // Auto-save draft whenever user edits in Create mode
+  // Auto-save draft whenever user edits (both Create mode & unsaved Edit mode)
   useEffect(() => {
-    if (isEditMode || !draftHydrated) return;
-    const hasContent =
-      Boolean(title.trim() || description.trim()) ||
-      cards.some((c) => c.term.trim() || c.definition.trim() || c.imageUrl);
+    if (!draftHydrated || loadingPage) return;
 
-    try {
-      if (!hasContent) {
-        localStorage.removeItem(draftStorageKey);
+    const cleanCards = cards.map(
+      ({ id: cardId, term, definition, hint, imageUrl, audioUrl, conceptTag, imageSide }) => ({
+        id: cardId || null,
+        term,
+        definition,
+        hint,
+        imageUrl,
+        audioUrl,
+        conceptTag,
+        imageSide,
+      })
+    );
+
+    if (isEditMode) {
+      if (!editBaselineRef.current) return;
+      const currentSnapshot = serializeEditorSnapshot({
+        title,
+        description,
+        categoryId,
+        visibility,
+        termLang,
+        defLang,
+        tags,
+        cards: cleanCards,
+      });
+      if (currentSnapshot === editBaselineRef.current) {
+        removeSetDraft(userIdKey, `edit_${id}`);
         return;
       }
-      localStorage.setItem(
-        draftStorageKey,
-        JSON.stringify({
-          title,
-          description,
-          categoryId,
-          visibility,
-          termLang,
-          defLang,
-          tags,
-          sourceType,
-          cards: cards.map(({ term, definition, hint, imageUrl, audioUrl, conceptTag, imageSide }) => ({
-            term,
-            definition,
-            hint,
-            imageUrl,
-            audioUrl,
-            conceptTag,
-            imageSide,
-          })),
-        })
-      );
-    } catch {
-      // Ignore storage quota errors
+      upsertSetDraft(userIdKey, {
+        draftId: `edit_${id}`,
+        mode: 'edit',
+        setId: Number(id),
+        title,
+        description,
+        categoryId,
+        visibility,
+        termLang,
+        defLang,
+        tags,
+        sourceType,
+        cards: cleanCards,
+      });
+      return;
     }
+
+    const hasContent =
+      Boolean(title.trim() || description.trim()) ||
+      cleanCards.some((c) => c.term.trim() || c.definition.trim() || c.imageUrl);
+
+    if (!hasContent) {
+      removeSetDraft(userIdKey, activeDraftId);
+      return;
+    }
+
+    upsertSetDraft(userIdKey, {
+      draftId: activeDraftId,
+      mode: 'create',
+      setId: null,
+      title,
+      description,
+      categoryId,
+      visibility,
+      termLang,
+      defLang,
+      tags,
+      sourceType,
+      cards: cleanCards,
+    });
   }, [
     isEditMode,
+    id,
     draftHydrated,
-    draftStorageKey,
+    loadingPage,
+    activeDraftId,
+    userIdKey,
     title,
     description,
     categoryId,
@@ -245,31 +339,64 @@ export default function SetEditorPage() {
           return;
         }
 
-        setTitle(set.title || '');
-        setDescription(set.description || '');
-        setCategoryId(set.category?.id ? String(set.category.id) : '');
-        setVisibility(set.visibility || 'PUBLIC');
-        setTermLang(set.termLang || 'en');
-        setDefLang(set.defLang || 'vi');
-        setTags(Array.isArray(set.tags) ? set.tags : []);
-        setSourceType(set.sourceType || 'MANUAL');
+        const serverData = {
+          title: set.title || '',
+          description: set.description || '',
+          categoryId: set.category?.id ? String(set.category.id) : '',
+          visibility: set.visibility || 'PUBLIC',
+          termLang: set.termLang || 'en',
+          defLang: set.defLang || 'vi',
+          tags: Array.isArray(set.tags) ? set.tags : [],
+          sourceType: set.sourceType || 'MANUAL',
+          cards:
+            Array.isArray(set.cards) && set.cards.length > 0
+              ? set.cards.map((c) =>
+                  createDraftCard({
+                    id: c.id,
+                    term: c.term || '',
+                    definition: c.definition || '',
+                    hint: c.hint || '',
+                    imageUrl: c.imageUrl || '',
+                    audioUrl: c.audioUrl || '',
+                    conceptTag: c.conceptTag || '',
+                  })
+                )
+              : [createDraftCard()],
+        };
+
+        editOriginalDataRef.current = serverData;
+        editBaselineRef.current = serializeEditorSnapshot(serverData);
+        setActiveDraftId(`edit_${id}`);
         setShareToken(set.shareToken || '');
 
-        const existingCards =
-          Array.isArray(set.cards) && set.cards.length > 0
-            ? set.cards.map((c) =>
-                createDraftCard({
-                  id: c.id,
-                  term: c.term || '',
-                  definition: c.definition || '',
-                  hint: c.hint || '',
-                  imageUrl: c.imageUrl || '',
-                  audioUrl: c.audioUrl || '',
-                  conceptTag: c.conceptTag || '',
-                })
-              )
-            : [createDraftCard()];
-        setCards(existingCards);
+        const savedEditDraft = getSetDraftById(userIdKey, `edit_${id}`);
+        if (savedEditDraft && hasDraftContent(savedEditDraft)) {
+          setTitle(savedEditDraft.title || '');
+          setDescription(savedEditDraft.description || '');
+          setCategoryId(savedEditDraft.categoryId || '');
+          setVisibility(savedEditDraft.visibility || 'PUBLIC');
+          setTermLang(savedEditDraft.termLang || 'en');
+          setDefLang(savedEditDraft.defLang || 'vi');
+          setTags(Array.isArray(savedEditDraft.tags) ? savedEditDraft.tags : []);
+          setSourceType(savedEditDraft.sourceType || 'MANUAL');
+          setCards(
+            Array.isArray(savedEditDraft.cards) && savedEditDraft.cards.length > 0
+              ? savedEditDraft.cards.map((c) => createDraftCard(c))
+              : [createDraftCard()]
+          );
+          setDraftToastOpen(true);
+        } else {
+          setTitle(serverData.title);
+          setDescription(serverData.description);
+          setCategoryId(serverData.categoryId);
+          setVisibility(serverData.visibility);
+          setTermLang(serverData.termLang);
+          setDefLang(serverData.defLang);
+          setTags(serverData.tags);
+          setSourceType(serverData.sourceType);
+          setCards(serverData.cards);
+        }
+        setDraftHydrated(true);
       } catch (err) {
         if (!active) return;
         if (err?.code === 'FORBIDDEN' || err?.status === 403) {
@@ -517,11 +644,7 @@ export default function SetEditorPage() {
         : await flashcardApi.createSet({ ...basePayload, sourceType });
 
       const savedId = res?.data?.id || id;
-      if (!isEditMode) {
-        try {
-          localStorage.removeItem(draftStorageKey);
-        } catch {}
-      }
+      removeSetDraft(userIdKey, isEditMode ? `edit_${id}` : activeDraftId);
       if (afterAction === 'study' && savedId) {
         navigate(`/sets/${savedId}`);
       } else {
@@ -584,9 +707,25 @@ export default function SetEditorPage() {
   const selectedCategoryName = categories.find((c) => String(c.id) === String(categoryId))?.name;
 
   const handleDiscardDraftAndReset = () => {
-    try {
-      localStorage.removeItem(draftStorageKey);
-    } catch {}
+    if (isEditMode && editOriginalDataRef.current) {
+      removeSetDraft(userIdKey, `edit_${id}`);
+      const orig = editOriginalDataRef.current;
+      setTitle(orig.title);
+      setDescription(orig.description);
+      setCategoryId(orig.categoryId);
+      setVisibility(orig.visibility);
+      setTermLang(orig.termLang);
+      setDefLang(orig.defLang);
+      setTags(orig.tags);
+      setSourceType(orig.sourceType);
+      setCards(orig.cards.map((c) => createDraftCard(c)));
+      setShowValidationErrors(false);
+      setErrorMsg('');
+      setDraftToastOpen(false);
+      return;
+    }
+
+    setActiveDraftId(`create_${Date.now()}`);
     setTitle('');
     setDescription('');
     setCategoryId('');

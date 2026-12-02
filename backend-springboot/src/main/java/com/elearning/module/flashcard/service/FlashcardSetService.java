@@ -20,6 +20,7 @@ import com.elearning.module.flashcard.entity.ModerationStatus;
 import com.elearning.module.flashcard.entity.SourceType;
 import com.elearning.module.flashcard.entity.Visibility;
 import com.elearning.module.flashcard.repository.FlashcardSetRepository;
+import com.elearning.module.flashcard.repository.UserSetInteractionRepository;
 import com.elearning.module.user.entity.Role;
 import com.elearning.module.user.entity.User;
 import com.elearning.module.user.repository.UserRepository;
@@ -32,6 +33,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +52,7 @@ public class FlashcardSetService {
     private final FlashcardSetRepository flashcardSetRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+    private final UserSetInteractionRepository userSetInteractionRepository;
 
     @Transactional
     public SetDetailResponse createSet(Long ownerId, CreateFlashcardSetRequest request) {
@@ -430,6 +433,13 @@ public class FlashcardSetService {
                 .map(this::toCardResponse)
                 .toList();
 
+        long studiersToday = set.getId() != null
+                ? userSetInteractionRepository.countByIdSetIdAndLastAccessedAtGreaterThanEqual(
+                        set.getId(),
+                        Instant.now().minus(Duration.ofHours(24))
+                )
+                : 0L;
+
         return SetDetailResponse.builder()
                 .id(set.getId())
                 .title(set.getTitle())
@@ -445,6 +455,7 @@ public class FlashcardSetService {
                 .clonedFromSetId(set.getClonedFromSet() != null ? set.getClonedFromSet().getId() : null)
                 .cardCount(set.getCardCount())
                 .viewCount(set.getViewCount())
+                .studiersToday(studiersToday)
                 .cloneCount(set.getCloneCount())
                 .avgRating(set.getAvgRating())
                 .ratingCount(set.getRatingCount())

@@ -21,8 +21,18 @@ import flashcardApi from '../api/flashcardApi';
 import LearnOptionsModal from '../components/study/LearnOptionsModal';
 import LearnOptionsPopover from '../components/study/LearnOptionsPopover';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import {
+  StudyFriendsHeaderButton,
+  StudyFriendsOverlay,
+  StudyFriendsSummary,
+  useStudyFriends,
+} from '../components/study/StudyFriendsOverlay';
+import {
+  fetchCurrentUserFriendsCheckpoint,
+  syncProgressToServer,
+} from '../utils/studyFriendsSession';
 import { useAuthStore } from '../store/useAuthStore';
-import { recordCardStudyExposure } from '../utils/cardStatsStorage';
+import { readCardStudyStats, recordCardStudyExposure } from '../utils/cardStatsStorage';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 import {
@@ -450,6 +460,15 @@ export default function AdaptiveLearnPage() {
 
   const [resolvedSetId, setResolvedSetId] = useState(id ? Number(id) : null);
   const [setDetail, setSetDetail] = useState(null);
+  const friends = useStudyFriends({
+    setId: resolvedSetId || setDetail?.id,
+    shareToken,
+    queryToken,
+    setTitle: setDetail?.title || '',
+    cardCount: setDetail?.cards?.length || 0,
+    modeKey: 'learn',
+    modeLabel: 'Học',
+  });
   const [starredCardIds, setStarredCardIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -506,10 +525,16 @@ export default function AdaptiveLearnPage() {
     : shareToken
     ? `smartflash_learn_goal_share_${shareToken}`
     : null;
-  const resumeStorageKey = resolvedSetId
+  const friendsUserPart = user?.id ? `u${user.id}` : 'guest';
+  const resumeStorageKey = friends.isFriendsMode
+    ? `smartflash_learn_friends_resume_${friendsUserPart}_${friends.sessionId}`
+    : resolvedSetId
     ? `smartflash_learn_resume_${resolvedSetId}`
     : shareToken
     ? `smartflash_learn_resume_share_${shareToken}`
+    : null;
+  const friendsSummaryStorageKey = friends.isFriendsMode
+    ? `smartflash_learn_friends_summary_${friendsUserPart}_${friends.sessionId}`
     : null;
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState(null);
@@ -598,77 +623,156 @@ export default function AdaptiveLearnPage() {
         : shareToken
         ? `smartflash_learn_goal_share_${shareToken}`
         : null;
-      const initResumeKey = targetSetId
+      const initResumeKey = friends.isFriendsMode
+        ? `smartflash_learn_friends_resume_${friendsUserPart}_${friends.sessionId}`
+        : targetSetId
         ? `smartflash_learn_resume_${targetSetId}`
         : shareToken
         ? `smartflash_learn_resume_share_${shareToken}`
         : null;
+      const initFriendsSummaryKey = friends.isFriendsMode
+        ? `smartflash_learn_friends_summary_${friendsUserPart}_${friends.sessionId}`
+        : null;
 
-      // Restore in-progress session from localStorage when re-entering without forceRestart
-      if (!forceRestart && initResumeKey) {
-        try {
-          const rawSaved = localStorage.getItem(initResumeKey);
-          if (rawSaved) {
-            const saved = JSON.parse(rawSaved);
-            if (
-              Array.isArray(saved?.questions) &&
-              saved.questions.length > 0 &&
-              typeof saved.currentIndex === 'number' &&
-              saved.currentIndex < saved.questions.length
-            ) {
-              baseCardsRef.current = Array.isArray(saved.baseCards) ? saved.baseCards : saved.questions;
-              missedCardIdsRef.current = new Set(saved.missedCardIds || []);
-              completedModeKeysRef.current = new Set(saved.completedModeKeys || []);
-              setQuestions(saved.questions);
-              setTotalUniqueCards(saved.totalUniqueCards || saved.questions.length);
-              setCurrentIndex(saved.currentIndex);
-              setKnownCount(saved.knownCount || 0);
-              setAnswers(Array.isArray(saved.answers) ? saved.answers : []);
-              setStreak(saved.streak || 0);
-              if (saved.settings) {
-                suppressNextPrefsToastRef.current = true;
-                setSettings(saved.settings);
-                prevOptionsRef.current = {
-                  enabledTypes: saved.settings.enabledTypes,
-                  shuffle: saved.settings.shuffle,
-                  promptSide: saved.settings.promptSide,
-                  studyStarred: saved.settings.studyStarred,
-                };
+      let serverFriendsCheckpoint = null;
+      let serverSoloResume = null;
+      if (!forceRestart) {
+        if (friends.isFriendsMode && friends.sessionId) {
+          serverFriendsCheckpoint = await fetchCurrentUserFriendsCheckpoint(friends.sessionId, user);
+        } else if (!friends.isFriendsMode && isAuthenticated && targetSetId) {
+          try {
+            const interRes = await flashcardApi.getInteraction(
+              targetSetId,
+              queryToken || detail?.shareToken
+            );
+            serverSoloResume = interRes?.data?.resumeStateJson?.adaptiveLearn || null;
+          } catch {
+            // Fallback to localStorage
+          }
+        }
+      }
+
+      // If THIS user already completed this Study with Friends session, restore Results screen
+      if (!forceRestart && friends.isFriendsMode) {
+        let localSummaryPayload = null;
+        if (initFriendsSummaryKey) {
+          try {
+            const rawSummary = localStorage.getItem(initFriendsSummaryKey);
+            if (rawSummary) localSummaryPayload = JSON.parse(rawSummary);
+          } catch {
+            // Ignore corrupted summary cache
+          }
+        }
+        const resolvedSummaryPayload =
+          localSummaryPayload?.summary
+            ? localSummaryPayload
+            : serverFriendsCheckpoint?.completedSummary
+            ? {
+                summary: serverFriendsCheckpoint.completedSummary,
+                totalUniqueCards: serverFriendsCheckpoint.totalUniqueCards,
+                missedCardIds: serverFriendsCheckpoint.missedCardIds,
               }
-              startedAtRef.current = Date.now();
-              questionStartedAtRef.current = Date.now();
-              return;
+            : null;
+        if (resolvedSummaryPayload?.summary) {
+          missedCardIdsRef.current = new Set(resolvedSummaryPayload.missedCardIds || []);
+          setTotalUniqueCards(resolvedSummaryPayload.totalUniqueCards || detail?.cards?.length || 1);
+          setKnownCount(resolvedSummaryPayload.totalUniqueCards || detail?.cards?.length || 1);
+          setSummary(resolvedSummaryPayload.summary);
+          return;
+        }
+      }
+
+      // Restore in-progress session from PostgreSQL or localStorage when re-entering without forceRestart
+      if (!forceRestart && (initResumeKey || serverFriendsCheckpoint || serverSoloResume)) {
+        try {
+          let localSaved = null;
+          if (initResumeKey) {
+            const rawSaved = localStorage.getItem(initResumeKey);
+            if (rawSaved) localSaved = JSON.parse(rawSaved);
+          }
+          const serverCandidate = friends.isFriendsMode ? serverFriendsCheckpoint : serverSoloResume;
+          const saved = (() => {
+            if (!localSaved) return serverCandidate || null;
+            if (!serverCandidate) return localSaved;
+            const tl = Number(localSaved.updatedAt) || 0;
+            const ts = Number(serverCandidate.updatedAt) || 0;
+            return ts > tl ? serverCandidate : localSaved;
+          })();
+          if (
+            Array.isArray(saved?.questions) &&
+            saved.questions.length > 0 &&
+            typeof saved.currentIndex === 'number' &&
+            saved.currentIndex < saved.questions.length
+          ) {
+            baseCardsRef.current = Array.isArray(saved.baseCards) ? saved.baseCards : saved.questions;
+            missedCardIdsRef.current = new Set(saved.missedCardIds || []);
+            completedModeKeysRef.current = new Set(saved.completedModeKeys || []);
+            setQuestions(saved.questions);
+            setTotalUniqueCards(saved.totalUniqueCards || saved.questions.length);
+            setCurrentIndex(saved.currentIndex);
+            setKnownCount(saved.knownCount || 0);
+            setAnswers(Array.isArray(saved.answers) ? saved.answers : []);
+            setStreak(saved.streak || 0);
+            if (saved.settings) {
+              suppressNextPrefsToastRef.current = true;
+              setSettings(saved.settings);
+              prevOptionsRef.current = {
+                enabledTypes: saved.settings.enabledTypes,
+                shuffle: saved.settings.shuffle,
+                promptSide: saved.settings.promptSide,
+                studyStarred: saved.settings.studyStarred,
+              };
             }
+            startedAtRef.current = Date.now();
+            questionStartedAtRef.current = Date.now();
+            return;
           }
         } catch {
           // Ignore corrupted resume cache and start fresh
         }
       }
 
-      if (initGoalKey && !localStorage.getItem(initGoalKey)) {
+      if (!friends.isFriendsMode && initGoalKey && !localStorage.getItem(initGoalKey)) {
         setSelectedGoal('memorize');
         setGoalModalOpen(true);
       }
 
       const effectiveShareToken = queryToken || (shareToken ? detail?.shareToken : undefined);
+      const effectiveQuestionTypes = friends.isFriendsMode
+        ? ['MULTIPLE_CHOICE', 'WRITTEN']
+        : settings.enabledTypes;
+
       const res = await assessmentApi.generateTest({
         setId: targetSetId,
         mode: 'ADAPTIVE_LEARN',
-        questionTypes: settings.enabledTypes,
+        questionTypes: effectiveQuestionTypes,
         promptSide: settings.promptSide,
-        starredOnly: settings.studyStarred,
+        starredOnly: friends.isFriendsMode ? false : settings.studyStarred,
         shareToken: effectiveShareToken,
       });
 
       const rawQuestions = res.data?.questions || [];
       baseCardsRef.current = rawQuestions;
+
+      let activeEnabledTypes = effectiveQuestionTypes;
+      if (friends.isFriendsMode) {
+        // In Study with Friends Learn mode, ALWAYS combine MULTIPLE_CHOICE + WRITTEN for ALL users
+        activeEnabledTypes = ['MULTIPLE_CHOICE', 'WRITTEN'];
+        suppressNextPrefsToastRef.current = true;
+        setSettings((prev) => ({
+          ...prev,
+          enabledTypes: activeEnabledTypes,
+          studyStarred: false,
+        }));
+      }
+
       const { queue, totalTarget } = buildAdaptiveLearnQueue(
         rawQuestions,
-        settings.enabledTypes,
+        activeEnabledTypes,
         settings.shuffle
       );
       prevOptionsRef.current = {
-        enabledTypes: settings.enabledTypes,
+        enabledTypes: activeEnabledTypes,
         shuffle: settings.shuffle,
         promptSide: settings.promptSide,
         studyStarred: settings.studyStarred,
@@ -688,6 +792,44 @@ export default function AdaptiveLearnPage() {
   useEffect(() => {
     loadSession(false);
   }, [loadSession]);
+
+  // Sync live progress percentage, accuracy & missed/known cards to Study with Friends sidebar & summary
+  useEffect(() => {
+    if (loading || !friends.isFriendsMode || totalUniqueCards <= 0) return;
+    const pct = summary
+      ? 100
+      : Math.min(100, Math.round((knownCount / totalUniqueCards) * 100));
+    const totalAnswered = answers.length;
+    const correctAnswered = answers.filter((a) => a._isCorrect).length;
+    const accuracyPct =
+      summary && typeof summary.scorePercent === 'number'
+        ? Math.round(summary.scorePercent)
+        : totalAnswered > 0
+        ? Math.round((correctAnswered / totalAnswered) * 100)
+        : undefined;
+    const missedIds = Array.from(missedCardIdsRef.current || []);
+    const allCardIds = (setDetail?.cards || []).map((c) => c.id);
+    const knownIds = summary
+      ? allCardIds.filter((cid) => !missedIds.includes(cid))
+      : undefined;
+
+    friends.reportProgress({
+      progressPct: pct,
+      status: summary || pct >= 100 ? 'completed' : 'studying',
+      ...(accuracyPct !== undefined ? { accuracyPct } : {}),
+      missedCardIds: missedIds,
+      ...(knownIds !== undefined ? { knownCardIds: knownIds } : {}),
+    });
+  }, [
+    loading,
+    friends.isFriendsMode,
+    knownCount,
+    totalUniqueCards,
+    summary,
+    answers,
+    setDetail?.cards,
+    friends.reportProgress,
+  ]);
 
   // Mid-session option changes: apply to remaining cards WITHOUT resetting knownCount to 0
   useEffect(() => {
@@ -789,7 +931,7 @@ export default function AdaptiveLearnPage() {
     setDetail?.shareToken,
   ]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-save in-progress Learn state to localStorage so leaving & returning resumes seamlessly
+  // Auto-save in-progress Learn state to localStorage & PostgreSQL so leaving & returning resumes seamlessly
   useEffect(() => {
     if (
       loading ||
@@ -798,26 +940,49 @@ export default function AdaptiveLearnPage() {
       questions.length === 0 ||
       currentIndex >= questions.length
     ) {
-      return;
+      return undefined;
     }
+    const snapshot = {
+      questions,
+      baseCards: baseCardsRef.current,
+      currentIndex,
+      knownCount,
+      totalUniqueCards,
+      answers,
+      streak,
+      settings,
+      missedCardIds: Array.from(missedCardIdsRef.current),
+      completedModeKeys: Array.from(completedModeKeysRef.current),
+      updatedAt: Date.now(),
+    };
     try {
-      const snapshot = {
-        questions,
-        baseCards: baseCardsRef.current,
-        currentIndex,
-        knownCount,
-        totalUniqueCards,
-        answers,
-        streak,
-        settings,
-        missedCardIds: Array.from(missedCardIdsRef.current),
-        completedModeKeys: Array.from(completedModeKeysRef.current),
-        updatedAt: Date.now(),
-      };
       localStorage.setItem(resumeStorageKey, JSON.stringify(snapshot));
     } catch {
       // Ignore storage quota errors silently
     }
+
+    const syncTimer = window.setTimeout(() => {
+      if (friends.isFriendsMode && friends.sessionId) {
+        syncProgressToServer(friends.sessionId, user, {
+          checkpointState: snapshot,
+        }).catch(() => {});
+      } else if (!friends.isFriendsMode && isAuthenticated && resolvedSetId) {
+        flashcardApi
+          .saveResumeState(
+            resolvedSetId,
+            {
+              studyMode: 'LEARN',
+              resumeStateJson: {
+                adaptiveLearn: snapshot,
+              },
+            },
+            queryToken || setDetail?.shareToken
+          )
+          .catch(() => {});
+      }
+    }, 350);
+
+    return () => window.clearTimeout(syncTimer);
   }, [
     resumeStorageKey,
     loading,
@@ -829,6 +994,13 @@ export default function AdaptiveLearnPage() {
     answers,
     streak,
     settings,
+    friends.isFriendsMode,
+    friends.sessionId,
+    user,
+    isAuthenticated,
+    resolvedSetId,
+    queryToken,
+    setDetail?.shareToken,
   ]);
 
   const currentQuestion = questions[currentIndex] || null;
@@ -883,6 +1055,20 @@ export default function AdaptiveLearnPage() {
       if (resumeStorageKey) {
         localStorage.removeItem(resumeStorageKey);
       }
+      if (!friends.isFriendsMode && isAuthenticated && resolvedSetId) {
+        flashcardApi
+          .saveResumeState(
+            resolvedSetId,
+            {
+              studyMode: 'LEARN',
+              resumeStateJson: {
+                adaptiveLearn: null,
+              },
+            },
+            queryToken || setDetail?.shareToken
+          )
+          .catch(() => {});
+      }
       const durationSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
       const correctCount = finalAnswers.filter((a) => a._isCorrect).length;
       const total = finalAnswers.length;
@@ -901,7 +1087,40 @@ export default function AdaptiveLearnPage() {
         })),
       };
 
+      const persistFriendsSummary = (finalSummary) => {
+        if (!friendsSummaryStorageKey || !finalSummary) return;
+        const missedIds = Array.from(missedCardIdsRef.current || []);
+        try {
+          localStorage.setItem(
+            friendsSummaryStorageKey,
+            JSON.stringify({
+              summary: finalSummary,
+              totalUniqueCards,
+              missedCardIds: missedIds,
+              completedAt: Date.now(),
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (friends.isFriendsMode && friends.sessionId) {
+          syncProgressToServer(friends.sessionId, user, {
+            status: 'completed',
+            progressPct: 100,
+            accuracyPct: Math.round(finalSummary?.scorePercent ?? 0),
+            missedCardIds: missedIds,
+            checkpointState: {
+              completedSummary: finalSummary,
+              totalUniqueCards,
+              missedCardIds: missedIds,
+              completedAt: Date.now(),
+            },
+          }).catch(() => {});
+        }
+      };
+
       if (!isAuthenticated || !resolvedSetId) {
+        persistFriendsSummary(localSummary);
         setSummary(localSummary);
         return;
       }
@@ -916,14 +1135,27 @@ export default function AdaptiveLearnPage() {
           shareToken: queryToken || (shareToken ? setDetail?.shareToken : undefined),
           answers: finalAnswers.map(({ _isCorrect, _prompt, _displayAnswer, _expectedAnswer, ...payload }) => payload),
         });
-        setSummary(res.data || localSummary);
+        const resolvedSummary = res.data || localSummary;
+        persistFriendsSummary(resolvedSummary);
+        setSummary(resolvedSummary);
       } catch {
+        persistFriendsSummary(localSummary);
         setSummary(localSummary);
       } finally {
         setSubmitting(false);
       }
     },
-    [isAuthenticated, resolvedSetId, settings.promptSide, queryToken, shareToken, setDetail?.shareToken]
+    [
+      isAuthenticated,
+      resolvedSetId,
+      settings.promptSide,
+      queryToken,
+      shareToken,
+      setDetail?.shareToken,
+      resumeStorageKey,
+      friendsSummaryStorageKey,
+      totalUniqueCards,
+    ]
   );
 
   const advanceOrFinish = useCallback(
@@ -1286,6 +1518,28 @@ export default function AdaptiveLearnPage() {
   useEffect(() => {
     const onKeyDown = (e) => {
       if (goalModalOpen || popoverOpen || allOptionsOpen || loading || summary || !currentQuestion) return;
+
+      // Dev/test shortcut: press '1' in Study with Friends mode to jump straight to Group Results screen
+      if (
+        friends.isFriendsMode &&
+        e.key === '1' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
+        e.preventDefault();
+        const totalAns = answers.length;
+        const correctAns = answers.filter((a) => a._isCorrect).length;
+        const quickPct = totalAns > 0 ? Math.round((correctAns / totalAns) * 100) : 75;
+        setRoundBreakCards(null);
+        setFeedback(null);
+        setSummary({
+          scorePercent: quickPct,
+          correctCount: totalAns > 0 ? correctAns : Math.round((totalUniqueCards || 1) * 0.75),
+          totalQuestions: totalAns > 0 ? totalAns : totalUniqueCards || 1,
+        });
+        return;
+      }
+
       if (roundBreakCards) {
         if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(e.key)) {
           e.preventDefault();
@@ -1334,7 +1588,7 @@ export default function AdaptiveLearnPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goalModalOpen, popoverOpen, allOptionsOpen, loading, summary, roundBreakCards, currentQuestion, feedback, advanceOrFinish, handleSelectOption]);
+  }, [friends.isFriendsMode, answers, totalUniqueCards, goalModalOpen, popoverOpen, allOptionsOpen, loading, summary, roundBreakCards, currentQuestion, feedback, advanceOrFinish, handleSelectOption]);
 
   const togglePopoverQuestionType = (type) => {
     setSettings((prev) => {
@@ -1403,6 +1657,29 @@ export default function AdaptiveLearnPage() {
     if (resumeStorageKey) {
       localStorage.removeItem(resumeStorageKey);
     }
+    if (friendsSummaryStorageKey) {
+      localStorage.removeItem(friendsSummaryStorageKey);
+    }
+    if (friends.isFriendsMode && friends.sessionId) {
+      syncProgressToServer(friends.sessionId, user, {
+        status: 'studying',
+        progressPct: 0,
+        clearCheckpoint: true,
+      }).catch(() => {});
+    } else if (!friends.isFriendsMode && isAuthenticated && resolvedSetId) {
+      flashcardApi
+        .saveResumeState(
+          resolvedSetId,
+          {
+            studyMode: 'LEARN',
+            resumeStateJson: {
+              adaptiveLearn: null,
+            },
+          },
+          queryToken || setDetail?.shareToken
+        )
+        .catch(() => {});
+    }
     setSelectedGoal('memorize');
     setGoalModalOpen(true);
     loadSession(true);
@@ -1435,16 +1712,25 @@ export default function AdaptiveLearnPage() {
             }}
           />
 
-          {/* Right: Options Gear + Close X */}
+          {/* Right: Options Gear (or Study With Friends pill) + Close X */}
           <div className="relative flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPopoverOpen((p) => !p)}
-              className="p-2.5 rounded-full hover:bg-white dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition"
-              title="Tùy chọn"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
+            {friends.isFriendsMode ? (
+              <StudyFriendsHeaderButton
+                participants={friends.participants}
+                identity={friends.identity}
+                active={friends.sidebarOpen}
+                onClick={() => friends.setSidebarOpen(true)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPopoverOpen((p) => !p)}
+                className="p-2.5 rounded-full hover:bg-white dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition"
+                title="Tùy chọn"
+              >
+                <Settings className="w-5 h-5" />
+              </button>
+            )}
 
             <LearnOptionsPopover
               open={popoverOpen}
@@ -1528,6 +1814,16 @@ export default function AdaptiveLearnPage() {
               </Link>
             </div>
           </div>
+        ) : summary && friends.isFriendsMode ? (
+          <StudyFriendsSummary
+            friends={friends}
+            setTitle={setDetail?.title || ''}
+            cards={setDetail?.cards || []}
+            yourAccuracy={Math.round(summary?.scorePercent ?? 0)}
+            yourMissedCardIds={Array.from(missedCardIdsRef.current || [])}
+            onStudyAgain={() => loadSession(true)}
+            onClose={() => navigate(backUrl)}
+          />
         ) : summary ? (
           /* Quizlet-style Completion Screen (Image 2) */
           <div className="w-full max-w-2xl min-h-[calc(100vh-140px)] flex flex-col items-center justify-center text-center px-4 py-12 space-y-6">
@@ -2415,6 +2711,14 @@ export default function AdaptiveLearnPage() {
           </div>
         </div>
       )}
+
+      <StudyFriendsOverlay
+        friends={friends}
+        modeLabel="Học"
+        cardCount={setDetail?.cards?.length || 0}
+        setTitle={setDetail?.title || ''}
+        cards={setDetail?.cards || []}
+      />
     </div>
   );
 }
