@@ -10,9 +10,13 @@ import com.elearning.module.flashcard.dto.ExploreSetsResponse;
 import com.elearning.module.flashcard.dto.OcrExtractResponse;
 import com.elearning.module.flashcard.dto.SetDetailResponse;
 import com.elearning.module.flashcard.dto.SetSummaryResponse;
+import com.elearning.module.flashcard.dto.SmartAssistGenerateResponse;
 import com.elearning.module.flashcard.dto.UpdateFlashcardSetRequest;
+import com.elearning.module.flashcard.dto.WordSuggestionResponse;
 import com.elearning.module.flashcard.service.AiOcrClient;
+import com.elearning.module.flashcard.service.AiSmartAssistClient;
 import com.elearning.module.flashcard.service.FlashcardSetService;
+import com.elearning.module.flashcard.service.WordSuggestionService;
 import com.elearning.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -57,6 +62,8 @@ public class FlashcardSetController {
 
     private final FlashcardSetService flashcardSetService;
     private final AiOcrClient aiOcrClient;
+    private final AiSmartAssistClient aiSmartAssistClient;
+    private final WordSuggestionService wordSuggestionService;
 
     @PostMapping
     @Operation(summary = "Tạo bộ thẻ mới kèm danh sách thẻ con đồng bộ")
@@ -153,6 +160,20 @@ public class FlashcardSetController {
         return ResponseEntity.ok(ApiResponse.successMessage("Xóa bộ thẻ thành công"));
     }
 
+    @GetMapping("/suggestions")
+    @Operation(summary = "Gợi ý từ vựng đa ngôn ngữ & gợi ý định nghĩa từ thuật ngữ (en, vi, ja, zh, ko, fr, de, es)")
+    public ResponseEntity<ApiResponse<WordSuggestionResponse>> getWordSuggestions(
+            @RequestParam(value = "q", required = false, defaultValue = "") String q,
+            @RequestParam(value = "lang", defaultValue = "en") String lang,
+            @RequestParam(value = "side", defaultValue = "term") String side,
+            @RequestParam(value = "sourceText", required = false, defaultValue = "") String sourceText,
+            @RequestParam(value = "sourceLang", required = false, defaultValue = "") String sourceLang,
+            @RequestParam(value = "limit", defaultValue = "3") int limit
+    ) {
+        WordSuggestionResponse response = wordSuggestionService.suggest(q, lang, side, sourceText, sourceLang, limit);
+        return ResponseEntity.ok(ApiResponse.success("Lấy gợi ý từ vựng thành công", response));
+    }
+
     @PostMapping(value = "/ocr-extract", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Trích xuất danh sách cặp thẻ Flashcard từ ảnh tài liệu qua AI OCR Service (không tự lưu DB)")
     public ResponseEntity<ApiResponse<OcrExtractResponse>> extractCardsFromOcrImage(
@@ -164,6 +185,30 @@ public class FlashcardSetController {
         validateOcrImageFile(file);
         OcrExtractResponse result = aiOcrClient.extractCards(file, sourceLang, targetLang);
         return ResponseEntity.ok(ApiResponse.success("Trích xuất thẻ từ ảnh thành công", result));
+    }
+
+    @PostMapping(value = "/smart-assist/generate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Tạo thẻ Flashcard bằng Trợ lý thông minh AI (Gemini 2.5) từ yêu cầu và tài liệu đính kèm")
+    public ResponseEntity<ApiResponse<SmartAssistGenerateResponse>> generateSmartAssistCards(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestParam(value = "prompt", required = false, defaultValue = "") String prompt,
+            @RequestParam(value = "modelTier", required = false, defaultValue = "standard") String modelTier,
+            @RequestParam(value = "title", required = false, defaultValue = "") String title,
+            @RequestParam(value = "termLang", required = false, defaultValue = "") String termLang,
+            @RequestParam(value = "defLang", required = false, defaultValue = "") String defLang,
+            @RequestParam(value = "existingTermsJson", required = false, defaultValue = "[]") String existingTermsJson,
+            @RequestParam(value = "selectedCardsJson", required = false, defaultValue = "[]") String selectedCardsJson,
+            @RequestParam(value = "files", required = false) List<MultipartFile> files
+    ) {
+        boolean hasPrompt = StringUtils.hasText(prompt);
+        boolean hasFiles = files != null && files.stream().anyMatch(f -> f != null && !f.isEmpty());
+        if (!hasPrompt && !hasFiles) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng nhập yêu cầu hoặc đính kèm ít nhất 1 tệp tài liệu.");
+        }
+        SmartAssistGenerateResponse result = aiSmartAssistClient.generateCards(
+                prompt, modelTier, title, termLang, defLang, existingTermsJson, selectedCardsJson, files
+        );
+        return ResponseEntity.ok(ApiResponse.success("Tạo thẻ bằng Trợ lý thông minh thành công", result));
     }
 
     private void validateOcrImageFile(MultipartFile file) {
