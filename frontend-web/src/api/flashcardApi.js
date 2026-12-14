@@ -35,6 +35,18 @@ export const flashcardApi = {
 
   updateSet: (id, payload) => axiosClient.put(`/flashcard-sets/${id}`, payload),
 
+  getWordSuggestions: ({ q = '', lang = 'en', side = 'term', sourceText = '', sourceLang = '', limit = 3 } = {}) =>
+    axiosClient.get('/flashcard-sets/suggestions', {
+      params: {
+        q: q?.trim() || '',
+        lang,
+        side,
+        ...(sourceText?.trim() ? { sourceText: sourceText.trim() } : {}),
+        ...(sourceLang ? { sourceLang } : {}),
+        limit,
+      },
+    }),
+
   ocrExtract: (file, { sourceLang, targetLang } = {}) => {
     const formData = new FormData();
     formData.append('file', file);
@@ -93,6 +105,33 @@ export const flashcardApi = {
     axiosClient.post(`/flashcard-sets/${id}/clone`, data || {}, {
       params: token ? { token } : undefined,
     }),
+
+  smartAssistGenerate: ({
+    prompt = '',
+    modelTier = 'standard',
+    title = '',
+    termLang = '',
+    defLang = '',
+    existingTerms = [],
+    selectedCards = [],
+    files = [],
+  }) => {
+    const formData = new FormData();
+    formData.append('prompt', prompt);
+    formData.append('modelTier', modelTier);
+    formData.append('title', title);
+    formData.append('termLang', termLang);
+    formData.append('defLang', defLang);
+    formData.append('existingTermsJson', JSON.stringify(existingTerms));
+    formData.append('selectedCardsJson', JSON.stringify(selectedCards));
+    for (const file of files) {
+      formData.append('files', file);
+    }
+    return axiosClient.post('/flashcard-sets/smart-assist/generate', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+  },
 };
 
 export default flashcardApi;

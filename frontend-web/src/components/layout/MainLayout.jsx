@@ -782,7 +782,7 @@ export default function MainLayout({
       {/* Bottom soft fade bar: always visible, capped at bottom edge of AI button (18px) */}
       <div
         aria-hidden="true"
-        className="fixed bottom-0 left-0 right-0 h-[18px] pointer-events-none z-30 bg-gradient-to-t from-white via-white/85 to-transparent dark:from-[#0A082D] dark:via-[#0A082D]/85 dark:to-transparent"
+        className="fixed bottom-0 left-0 right-0 h-[18px] pointer-events-none z-30 bg-gradient-to-t from-white via-white/85 to-transparent dark:from-[#0A082D] dark:via-[#0A082D]/85 to-transparent"
       />
 
       {/* Quick Create Folder Modal from Sidebar */}
