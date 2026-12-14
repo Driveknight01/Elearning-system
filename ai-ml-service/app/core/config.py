@@ -29,7 +29,8 @@ class Settings(BaseSettings):
 
     # LLM Config
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_PREMIUM_MODEL: str = "gemini-3.5-flash"
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
 
