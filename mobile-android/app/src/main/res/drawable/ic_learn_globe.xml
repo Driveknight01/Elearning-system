@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="92dp"
+    android:height="92dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Light periwinkle globe body -->
+    <path
+        android:fillColor="#DCE1FF"
+        android:pathData="M45,14 A27,27 0 1,1 44.99,14 Z" />
+    <!-- Vibrant Quizlet blue continents -->
+    <path
+        android:fillColor="#4255FF"
+        android:pathData="M45,14 C52,14 58,17 62,22 C58,24 55,27 57,31 C59,35 66,35 69,39 C67,46 61,51 55,51 C49,51 46,45 43,43 C38,41 34,47 31,45 C27,42 29,34 34,31 C38,28 38,22 41,17 C42,15 44,14 45,14 Z" />
+    <path
+        android:fillColor="#4255FF"
+        android:pathData="M24,49 C29,48 34,53 36,58 C38,63 36,68 31,70 C24,67 19,59 19,51 C20,50 22,49 24,49 Z" />
+    <!-- Dark navy outer crescent arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#161B47"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M53,8.5 C69,13 78,28 76,45 C74,62 60,74 43,74 C36,74 29,71.5 24,67.5" />
+    <!-- Globe vertical stem & stand -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#161B47"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M45,74 L45,84 M31,84 L59,84" />
+</vector>

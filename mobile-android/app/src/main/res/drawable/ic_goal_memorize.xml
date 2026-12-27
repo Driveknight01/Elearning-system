@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Sky-blue rounded document card -->
+    <path
+        android:fillColor="#5CD3F7"
+        android:pathData="M7,4 L21,4 C22.66,4 24,5.34 24,7 L24,25 C24,26.66 22.66,28 21,28 L7,28 C5.34,28 4,26.66 4,25 L4,7 C4,5.34 5.34,4 7,4 Z" />
+    <!-- White lines on card -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M8.5,11 L15,11 M8.5,16 L19.5,16 M8.5,21 L17,21" />
+    <!-- Yellow star badge on top-right -->
+    <path
+        android:fillColor="#FFD02C"
+        android:pathData="M23.5,3.5 L25,7.2 L29,7.5 L26,10.1 L27,14 L23.5,11.9 L20,14 L21,10.1 L18,7.5 L22,7.2 Z" />
+</vector>

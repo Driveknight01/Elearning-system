@@ -30,6 +30,8 @@ public class RetrofitClient {
     private final MediaApiService mediaApiService;
     private final StudyGroupApiService studyGroupApiService;
     private final StudyApiService studyApiService;
+    private final AssessmentApiService assessmentApiService;
+    private final GameApiService gameApiService;
 
     private RetrofitClient(Context context) {
         TokenManager tokenManager = TokenManager.getInstance(context);
@@ -80,6 +82,8 @@ public class RetrofitClient {
         this.studyGroupApiService = this.retrofit.create(StudyGroupApiService.class);
         this.mediaApiService = this.retrofit.create(MediaApiService.class);
         this.studyApiService = this.retrofit.create(StudyApiService.class);
+        this.assessmentApiService = this.retrofit.create(AssessmentApiService.class);
+        this.gameApiService = this.retrofit.create(GameApiService.class);
     }
 
     public static RetrofitClient getInstance(Context context) {
@@ -119,6 +123,14 @@ public class RetrofitClient {
 
     public StudyApiService getStudyApi() {
         return studyApiService;
+    }
+
+    public AssessmentApiService getAssessmentApi() {
+        return assessmentApiService;
+    }
+
+    public GameApiService getGameApi() {
+        return gameApiService;
     }
 
     public <T> T createService(Class<T> serviceClass) {

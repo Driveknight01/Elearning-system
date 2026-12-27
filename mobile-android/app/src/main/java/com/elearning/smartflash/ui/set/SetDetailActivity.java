@@ -38,7 +38,10 @@ import com.elearning.smartflash.data.remote.dto.PageResponseDto;
 import com.elearning.smartflash.data.remote.dto.SetSummaryDto;
 import com.elearning.smartflash.databinding.ActivitySetDetailBinding;
 import com.elearning.smartflash.ui.folder.CreateFolderActivity;
+import com.elearning.smartflash.ui.study.AdaptiveLearnActivity;
 import com.elearning.smartflash.ui.study.FlashcardStudyActivity;
+import com.elearning.smartflash.ui.study.GameBlocksActivity;
+import com.elearning.smartflash.ui.study.GameMatchActivity;
 import com.elearning.smartflash.util.TtsHelper;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -645,20 +648,20 @@ public class SetDetailActivity extends AppCompatActivity
                 onOpenFullscreen(currentDeckPosition, false);
                 return;
             case "LEARN":
-                label = "Chế độ Học thích ứng sẽ mở ở Phase 6 (T6.8).";
-                break;
+                openAdaptiveLearn();
+                return;
             case "TEST":
                 label = "Chế độ Kiểm tra sẽ mở ở Phase 6 (T6.8).";
                 break;
             case "MATCH":
-                label = "Minigame Ghép thẻ sẽ mở ở Phase 6 (T6.9).";
-                break;
+                openGameActivity(GameMatchActivity.class);
+                return;
             case "BLAST":
                 label = "Minigame Blast sẽ mở ở Phase 6 (T6.9).";
                 break;
             case "BLOCKS":
-                label = "Minigame Khối hộp sẽ mở ở Phase 6.";
-                break;
+                openGameActivity(GameBlocksActivity.class);
+                return;
             case "LIVE":
                 label = "Đấu trường Live sẽ mở ở Phase 6 (T6.10).";
                 break;
@@ -691,6 +694,44 @@ public class SetDetailActivity extends AppCompatActivity
     public void onToggleStar(FlashcardItemDto card) {
         if (card == null || card.getId() == null) return;
         viewModel.toggleStarCard(card.getId());
+    }
+
+    private void openAdaptiveLearn() {
+        if (currentSet == null || displayCards.isEmpty()) return;
+        Intent intent = new Intent(this, AdaptiveLearnActivity.class);
+        if (currentSet.getId() != null) {
+            intent.putExtra(AdaptiveLearnActivity.EXTRA_SET_ID, currentSet.getId());
+        }
+        String token = getIntent().getStringExtra(EXTRA_SHARE_TOKEN);
+        if (TextUtils.isEmpty(token)) {
+            token = currentSet.getShareToken();
+        }
+        intent.putExtra(AdaptiveLearnActivity.EXTRA_SHARE_TOKEN, token);
+        intent.putExtra(AdaptiveLearnActivity.EXTRA_SET_DETAIL_JSON, new Gson().toJson(currentSet));
+        long[] starredArr = new long[starredIds.size()];
+        int idx = 0;
+        for (Long sid : starredIds) {
+            if (sid != null) {
+                starredArr[idx++] = sid;
+            }
+        }
+        intent.putExtra(AdaptiveLearnActivity.EXTRA_STARRED_IDS, starredArr);
+        startActivity(intent);
+    }
+
+    private void openGameActivity(Class<?> activityClass) {
+        if (currentSet == null || displayCards.isEmpty()) return;
+        Intent intent = new Intent(this, activityClass);
+        if (currentSet.getId() != null) {
+            intent.putExtra("extra_set_id", currentSet.getId());
+        }
+        String token = getIntent().getStringExtra(EXTRA_SHARE_TOKEN);
+        if (TextUtils.isEmpty(token)) {
+            token = currentSet.getShareToken();
+        }
+        intent.putExtra("extra_share_token", token);
+        intent.putExtra("extra_set_detail_json", new Gson().toJson(currentSet));
+        startActivity(intent);
     }
 
     @Override
