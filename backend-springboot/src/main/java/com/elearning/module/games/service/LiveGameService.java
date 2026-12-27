@@ -916,6 +916,8 @@ public class LiveGameService {
             room.setMissedCardCounts(new LinkedHashMap<>());
             room.setAttemptReviews(new ArrayList<>());
 
+            room.getPlayers().entrySet().removeIf(entry -> !entry.getValue().isConnected());
+
             for (LivePlayerState p : room.getPlayers().values()) {
                 p.setTeamName(null);
                 p.setScore(0);
@@ -1028,7 +1030,10 @@ public class LiveGameService {
                 }
                 String ans = DistractorGenerator.extractAnswer(c, room.getPromptSide());
                 String norm = DistractorGenerator.normalizeText(ans);
-                if (StringUtils.hasText(ans) && seenNorm.add(norm)) {
+                String dedupeKey = "...".equals(norm) && StringUtils.hasText(c.getImageUrl())
+                        ? "img:" + c.getImageUrl().trim()
+                        : norm;
+                if (StringUtils.hasText(ans) && seenNorm.add(dedupeKey)) {
                     boardIds.add(c.getId());
                 }
             }
@@ -1049,9 +1054,13 @@ public class LiveGameService {
                     }
                     Flashcard surv = cardById.get(boardIds.get(i));
                     if (surv != null) {
-                        survivorNorms.add(DistractorGenerator.normalizeText(
+                        String sNorm = DistractorGenerator.normalizeText(
                                 DistractorGenerator.extractAnswer(surv, room.getPromptSide())
-                        ));
+                        );
+                        String sKey = "...".equals(sNorm) && StringUtils.hasText(surv.getImageUrl())
+                                ? "img:" + surv.getImageUrl().trim()
+                                : sNorm;
+                        survivorNorms.add(sKey);
                     }
                 }
 
@@ -1066,7 +1075,10 @@ public class LiveGameService {
                     String norm = DistractorGenerator.normalizeText(
                             DistractorGenerator.extractAnswer(c, room.getPromptSide())
                     );
-                    if (StringUtils.hasText(norm) && !survivorNorms.contains(norm)) {
+                    String cKey = "...".equals(norm) && StringUtils.hasText(c.getImageUrl())
+                            ? "img:" + c.getImageUrl().trim()
+                            : norm;
+                    if (StringUtils.hasText(norm) && !survivorNorms.contains(cKey)) {
                         replacement = c;
                         break;
                     }
@@ -1104,6 +1116,9 @@ public class LiveGameService {
         List<String> sharedOptions = activeCards.stream()
                 .map(c -> DistractorGenerator.extractAnswer(c, room.getPromptSide()))
                 .toList();
+        List<String> sharedOptionImages = activeCards.stream()
+                .map(c -> c.getImageUrl() != null ? c.getImageUrl() : "")
+                .toList();
 
         Map<String, List<String>> optionsByMember = new LinkedHashMap<>();
         for (String memberId : group.getMemberParticipantIds()) {
@@ -1114,9 +1129,11 @@ public class LiveGameService {
                 .roundNumber(group.getRoundNumber())
                 .cardId(chosen.getId())
                 .prompt(prompt)
+                .imageUrl(chosen.getImageUrl())
                 .correctAnswer(correctAnswer)
                 .correctHolderParticipantId(null)
                 .optionsByParticipantId(optionsByMember)
+                .optionImageUrls(sharedOptionImages)
                 .build());
     }
 
@@ -1350,11 +1367,24 @@ public class LiveGameService {
 
         List<String> playerOptions = teamQuestion.getOptionsByParticipantId()
                 .getOrDefault(player.getParticipantId(), List.of());
+        List<Long> playerHand = team.getHandCardIdsByParticipant() != null
+                ? team.getHandCardIdsByParticipant().getOrDefault(player.getParticipantId(), List.of())
+                : List.of();
 
         String chosenAnswer = resolveChosenOption(playerOptions, request);
-        boolean isCorrect = StringUtils.hasText(chosenAnswer)
-                && DistractorGenerator.normalizeText(chosenAnswer)
-                .equals(DistractorGenerator.normalizeText(teamQuestion.getCorrectAnswer()));
+        boolean isCorrect;
+        if (request.getSelectedOptionIndex() != null
+                && request.getSelectedOptionIndex() >= 0
+                && request.getSelectedOptionIndex() < playerHand.size()) {
+            Long clickedCardId = playerHand.get(request.getSelectedOptionIndex());
+            isCorrect = Objects.equals(clickedCardId, teamQuestion.getCardId())
+                    && Objects.equals(player.getParticipantId(), teamQuestion.getCorrectHolderParticipantId());
+        } else {
+            isCorrect = Objects.equals(player.getParticipantId(), teamQuestion.getCorrectHolderParticipantId())
+                    && StringUtils.hasText(chosenAnswer)
+                    && DistractorGenerator.normalizeText(chosenAnswer)
+                    .equals(DistractorGenerator.normalizeText(teamQuestion.getCorrectAnswer()));
+        }
 
         int timeLimitMs = room.getTimePerQuestionSec() * 1000;
         int responseTimeMs = request.getResponseTimeMs() != null
@@ -1580,13 +1610,63 @@ public class LiveGameService {
     // Question & Distributed Team Option Generators
     // =========================================================================
 
+    private static String buildLiveAnswerDedupKey(Flashcard card, PromptSide promptSide) {
+        String ans = DistractorGenerator.extractAnswer(card, promptSide);
+        String trimmed = ans == null ? "" : ans.trim();
+        if (trimmed.isEmpty() || "...".equals(trimmed)) {
+            if (StringUtils.hasText(card.getImageUrl())) {
+                return "img:" + card.getImageUrl().trim();
+            }
+            return "card:" + card.getId();
+        }
+        return DistractorGenerator.normalizeText(trimmed);
+    }
+
     private void assignNextIndividualQuestion(LiveRoomState room, LivePlayerState player, List<Flashcard> allCards) {
         Flashcard target = pickNextCard(allCards, player.getLastCardId());
         int nextRound = player.getRoundNumber() + 1;
         String prompt = DistractorGenerator.extractPrompt(target, room.getPromptSide());
         String correctAnswer = DistractorGenerator.extractAnswer(target, room.getPromptSide());
-        List<String> options = distractorGenerator.generateOptions(target, allCards, room.getPromptSide(), random);
-        int correctIdx = findOptionIndex(options, correctAnswer);
+
+        // Select 1 target + up to 3 distinct distractor Flashcard objects directly so every option
+        // (including image-only cards whose text is "...") keeps its exact card imageUrl & index.
+        Set<String> seenKeys = new HashSet<>();
+        seenKeys.add(buildLiveAnswerDedupKey(target, room.getPromptSide()));
+        List<Flashcard> distractorPool = new ArrayList<>();
+        for (Flashcard c : allCards) {
+            if (Objects.equals(c.getId(), target.getId())) {
+                continue;
+            }
+            String ans = DistractorGenerator.extractAnswer(c, room.getPromptSide());
+            if (!StringUtils.hasText(ans) && !StringUtils.hasText(c.getImageUrl())) {
+                continue;
+            }
+            String key = buildLiveAnswerDedupKey(c, room.getPromptSide());
+            if (seenKeys.add(key)) {
+                distractorPool.add(c);
+            }
+        }
+        Collections.shuffle(distractorPool, random);
+
+        List<Flashcard> optionCards = new ArrayList<>(4);
+        optionCards.add(target);
+        int distractorLimit = Math.min(3, distractorPool.size());
+        for (int i = 0; i < distractorLimit; i++) {
+            optionCards.add(distractorPool.get(i));
+        }
+        Collections.shuffle(optionCards, random);
+
+        List<String> options = new ArrayList<>(optionCards.size());
+        List<String> optionImages = new ArrayList<>(optionCards.size());
+        int correctIdx = 0;
+        for (int i = 0; i < optionCards.size(); i++) {
+            Flashcard oc = optionCards.get(i);
+            if (Objects.equals(oc.getId(), target.getId())) {
+                correctIdx = i;
+            }
+            options.add(DistractorGenerator.extractAnswer(oc, room.getPromptSide()));
+            optionImages.add(oc.getImageUrl() != null ? oc.getImageUrl() : "");
+        }
 
         player.setRoundNumber(nextRound);
         player.setLastCardId(target.getId());
@@ -1596,6 +1676,7 @@ public class LiveGameService {
                 .prompt(prompt)
                 .imageUrl(target.getImageUrl())
                 .options(options)
+                .optionImageUrls(optionImages)
                 .correctAnswer(correctAnswer)
                 .correctOptionIndex(correctIdx)
                 .timeLimitSec(room.getTimePerQuestionSec())
@@ -1612,7 +1693,7 @@ public class LiveGameService {
         int target = Math.max(1, room.getTargetCorrectCount());
         int poolSize = Math.max(target, Math.min(allCards.size(), members.size()));
 
-        // Prefer unique normalized answers so no two tiles look identical
+        // Prefer unique answers (image-only cards deduplicated by imageUrl so all image cards stay eligible)
         List<Flashcard> shuffled = new ArrayList<>(allCards);
         Collections.shuffle(shuffled, random);
 
@@ -1622,9 +1703,8 @@ public class LiveGameService {
             if (poolCardIds.size() >= poolSize) {
                 break;
             }
-            String ans = DistractorGenerator.extractAnswer(c, room.getPromptSide());
-            String norm = DistractorGenerator.normalizeText(ans);
-            if (!norm.isEmpty() && seenAnswers.add(norm)) {
+            String key = buildLiveAnswerDedupKey(c, room.getPromptSide());
+            if (StringUtils.hasText(key) && seenAnswers.add(key)) {
                 poolCardIds.add(c.getId());
             }
         }
@@ -1704,16 +1784,19 @@ public class LiveGameService {
         int nextRound = team.getRoundNumber() + 1;
         String prompt = DistractorGenerator.extractPrompt(target, room.getPromptSide());
         String correctAnswer = DistractorGenerator.extractAnswer(target, room.getPromptSide());
-        String normalizedCorrect = DistractorGenerator.normalizeText(correctAnswer);
+        String correctDedupKey = buildLiveAnswerDedupKey(target, room.getPromptSide());
 
         Map<String, List<String>> optionsByMember = new LinkedHashMap<>();
+        Map<String, List<String>> optionImagesByMember = new LinkedHashMap<>();
         for (String memberId : members) {
             List<Long> hand = team.getHandCardIdsByParticipant().getOrDefault(memberId, List.of());
             List<String> memberOptions = new ArrayList<>(hand.size());
+            List<String> memberImages = new ArrayList<>(hand.size());
             boolean isHolder = memberId.equals(correctHolderId);
             for (Long cid : hand) {
                 if (Objects.equals(cid, ELIMINATED_SLOT_ID)) {
                     memberOptions.add(ELIMINATED_OPTION_TOKEN);
+                    memberImages.add("");
                     continue;
                 }
                 Flashcard c = cardById.get(cid);
@@ -1721,14 +1804,17 @@ public class LiveGameService {
                     continue;
                 }
                 String ans = DistractorGenerator.extractAnswer(c, room.getPromptSide());
-                // Guarantee non-holders never show a duplicate of the correct answer
-                if (!isHolder && DistractorGenerator.normalizeText(ans).equals(normalizedCorrect)) {
+                // Guarantee non-holders never show a duplicate of the correct answer (without colliding on image-only "...")
+                if (!isHolder && buildLiveAnswerDedupKey(c, room.getPromptSide()).equals(correctDedupKey)) {
                     memberOptions.add(ELIMINATED_OPTION_TOKEN);
+                    memberImages.add("");
                     continue;
                 }
                 memberOptions.add(ans);
+                memberImages.add(c.getImageUrl() != null ? c.getImageUrl() : "");
             }
             optionsByMember.put(memberId, memberOptions);
+            optionImagesByMember.put(memberId, memberImages);
         }
 
         team.setRoundNumber(nextRound);
@@ -1741,6 +1827,7 @@ public class LiveGameService {
                 .correctAnswer(correctAnswer)
                 .correctHolderParticipantId(correctHolderId)
                 .optionsByParticipantId(optionsByMember)
+                .optionImageUrlsByParticipantId(optionImagesByMember)
                 .build());
     }
 
@@ -1767,6 +1854,7 @@ public class LiveGameService {
                 .prompt(q.getPrompt())
                 .imageUrl(q.getImageUrl())
                 .options(q.getOptions())
+                .optionImageUrls(q.getOptionImageUrls())
                 .currentProgress(player.getCurrentProgress())
                 .targetCorrectCount(room.getTargetCorrectCount())
                 .resetOnWrong(room.isResetOnWrong())
@@ -1780,6 +1868,10 @@ public class LiveGameService {
     ) {
         LiveTeamQuestionState q = team.getCurrentQuestion();
         List<String> memberOptions = q.getOptionsByParticipantId().getOrDefault(participantId, List.of());
+        List<String> memberOptionImages =
+                q.getOptionImageUrlsByParticipantId() != null && q.getOptionImageUrlsByParticipantId().containsKey(participantId)
+                        ? q.getOptionImageUrlsByParticipantId().get(participantId)
+                        : q.getOptionImageUrls();
         return LiveCurrentQuestionResponse.builder()
                 .participantId(participantId)
                 .teamName(team.getTeamName())
@@ -1788,6 +1880,7 @@ public class LiveGameService {
                 .prompt(q.getPrompt())
                 .imageUrl(q.getImageUrl())
                 .options(memberOptions)
+                .optionImageUrls(memberOptionImages)
                 .currentProgress(team.getProgress())
                 .targetCorrectCount(room.getTargetCorrectCount())
                 .resetOnWrong(room.isResetOnWrong())
@@ -2026,6 +2119,7 @@ public class LiveGameService {
                     .cardId(card.getId())
                     .term(card.getTerm())
                     .definition(card.getDefinition())
+                    .imageUrl(card.getImageUrl())
                     .build());
         }
         return board;

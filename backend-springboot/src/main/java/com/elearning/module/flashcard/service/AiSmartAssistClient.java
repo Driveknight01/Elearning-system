@@ -133,6 +133,8 @@ public class AiSmartAssistClient {
 
             return SmartAssistGenerateResponse.builder()
                     .modelUsed(raw.getModelUsed())
+                    .detectedTermLang(raw.getDetectedTermLang())
+                    .detectedDefLang(raw.getDetectedDefLang())
                     .cards(cards)
                     .build();
         } catch (RestClientResponseException ex) {
@@ -179,6 +181,10 @@ public class AiSmartAssistClient {
     private static class FastApiSmartAssistResponse {
         @JsonProperty("model_used")
         private String modelUsed;
+        @JsonProperty("detected_term_lang")
+        private String detectedTermLang;
+        @JsonProperty("detected_def_lang")
+        private String detectedDefLang;
         private List<FastApiSmartAssistCard> cards;
     }
 

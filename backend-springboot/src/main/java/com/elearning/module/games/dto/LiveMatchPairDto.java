@@ -15,4 +15,5 @@ public class LiveMatchPairDto {
     private Long cardId;
     private String term;
     private String definition;
+    private String imageUrl;
 }

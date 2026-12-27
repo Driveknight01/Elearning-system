@@ -13,5 +13,7 @@ import java.util.List;
 @AllArgsConstructor
 public class SmartAssistGenerateResponse {
     private String modelUsed;
+    private String detectedTermLang;
+    private String detectedDefLang;
     private List<SmartAssistCardDto> cards;
 }

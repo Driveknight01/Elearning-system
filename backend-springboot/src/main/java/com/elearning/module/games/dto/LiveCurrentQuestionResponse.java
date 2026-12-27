@@ -24,6 +24,7 @@ public class LiveCurrentQuestionResponse {
     private String prompt;
     private String imageUrl;
     private List<String> options;
+    private List<String> optionImageUrls;
     private int currentProgress;
     private int targetCorrectCount;
     private boolean resetOnWrong;

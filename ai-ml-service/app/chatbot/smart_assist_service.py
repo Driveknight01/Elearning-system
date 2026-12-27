@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import mimetypes
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
@@ -11,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from fastapi import HTTPException, UploadFile
 
+from app.chatbot.llm_provider import generate_with_fallback, has_any_configured_provider
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -19,6 +21,126 @@ GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_TEXT_CHARS = 30_000
 MAX_INLINE_BYTES = 12 * 1024 * 1024  # 12 MB per binary file
 MAX_EXTRACTED_IMAGES = 20
+VALID_LANG_CODES = {"en", "vi", "ja", "zh", "ko", "fr", "de", "es", "math", "chem"}
+
+_SUPERSCRIPT_MAP = str.maketrans("0123456789+-=()nijk", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱʲᵏ")
+_SUBSCRIPT_MAP = str.maketrans("0123456789+-=()aeoxhklmnpst", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜ")
+
+_LATEX_SYMBOLS = [
+    (r"\\omega\b", "ω"),
+    (r"\\Omega\b", "Ω"),
+    (r"\\varphi\b", "φ"),
+    (r"\\phi\b", "φ"),
+    (r"\\Phi\b", "Φ"),
+    (r"\\pi\b", "π"),
+    (r"\\Pi\b", "Π"),
+    (r"\\alpha\b", "α"),
+    (r"\\beta\b", "β"),
+    (r"\\gamma\b", "γ"),
+    (r"\\Gamma\b", "Γ"),
+    (r"\\delta\b", "δ"),
+    (r"\\Delta\b", "Δ"),
+    (r"\\theta\b", "θ"),
+    (r"\\Theta\b", "Θ"),
+    (r"\\lambda\b", "λ"),
+    (r"\\Lambda\b", "Λ"),
+    (r"\\mu\b", "μ"),
+    (r"\\sigma\b", "σ"),
+    (r"\\Sigma\b", "Σ"),
+    (r"\\rho\b", "ρ"),
+    (r"\\tau\b", "τ"),
+    (r"\\varepsilon\b", "ε"),
+    (r"\\epsilon\b", "ε"),
+    (r"\\eta\b", "η"),
+    (r"\\infty\b", "∞"),
+    (r"\\cdot\b", "·"),
+    (r"\\times\b", "×"),
+    (r"\\div\b", "÷"),
+    (r"\\pm\b", "±"),
+    (r"\\mp\b", "∓"),
+    (r"\\neq\b", "≠"),
+    (r"\\ne\b", "≠"),
+    (r"\\approx\b", "≈"),
+    (r"\\leq\b", "≤"),
+    (r"\\le\b", "≤"),
+    (r"\\geq\b", "≥"),
+    (r"\\ge\b", "≥"),
+    (r"\\Rightarrow\b", "⇒"),
+    (r"\\rightarrow\b", "→"),
+    (r"\\to\b", "→"),
+    (r"\\leftrightarrow\b", "↔"),
+    (r"\\degree\b", "°"),
+    (r"\^\{\\circ\}|\^\\circ", "°"),
+    (r"\\(sin|cos|tan|cot|sec|csc|log|ln|lim|max|min|exp)\b", r"\1"),
+]
+
+
+def _normalize_math_unicode(text: str) -> str:
+    """
+    Post-processes AI card text so accidental raw LaTeX (e.g. `$x = A \\cos(\\omega t + \\varphi)$`,
+    `a = -\\omega^2 x`, `\\frac{2\\pi}{\\omega}`) becomes clean Quizlet-style Unicode math.
+    """
+    if not text:
+        return text
+    s = text.strip()
+
+    # Strip inline/display LaTeX $...$ or $$...$$ delimiters (but leave standalone prices like $100)
+    s = re.sub(r"\$\$([^$]+)\$\$", r"\1", s)
+    s = re.sub(r"\$([^$\n]+)\$", r"\1", s)
+    s = s.replace(r"\(", "").replace(r"\)", "").replace(r"\[", "").replace(r"\]", "")
+
+    # Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \left, \right
+    s = re.sub(r"\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}", r"\1", s)
+    s = re.sub(r"\\(?:left|right)\b", "", s)
+
+    # Convert simple \frac{a}{b} -> a/b (or (a)/(b) if compound)
+    def _replace_frac(match: re.Match) -> str:
+        num = match.group(1).strip()
+        den = match.group(2).strip()
+        num_fmt = f"({num})" if any(op in num for op in ("+", "-", " ")) else num
+        den_fmt = f"({den})" if any(op in den for op in ("+", "-", " ")) else den
+        return f"{num_fmt}/{den_fmt}"
+
+    for _ in range(3):
+        next_s = re.sub(r"\\d?frac\{([^{}]+)\}\{([^{}]+)\}", _replace_frac, s)
+        if next_s == s:
+            break
+        s = next_s
+
+    # Convert \sqrt{x} -> √(x) or √x
+    def _replace_sqrt(match: re.Match) -> str:
+        inner = match.group(1).strip()
+        return f"√{inner}" if len(inner) <= 2 and " " not in inner else f"√({inner})"
+
+    s = re.sub(r"\\sqrt\{([^{}]+)\}", _replace_sqrt, s)
+
+    # Replace Greek letters, math operators, trig functions
+    for pattern, repl in _LATEX_SYMBOLS:
+        s = re.sub(pattern, repl, s)
+
+    # Convert ^{...} and ^digit/sign to Unicode superscripts
+    def _to_sup(match: re.Match) -> str:
+        content = match.group(1) if match.group(1) is not None else match.group(2)
+        if all(ch in "0123456789+-=()nijk" for ch in content):
+            return content.translate(_SUPERSCRIPT_MAP)
+        return f"^{content}"
+
+    s = re.sub(r"\^\{([^{}]+)\}|\^([0-9n])", _to_sup, s)
+
+    # Convert _{...} and _digit to Unicode subscripts
+    def _to_sub(match: re.Match) -> str:
+        content = match.group(1) if match.group(1) is not None else match.group(2)
+        if all(ch in "0123456789+-=()" for ch in content):
+            return content.translate(_SUBSCRIPT_MAP)
+        return f"_{content}"
+
+    s = re.sub(r"_\{([^{}]+)\}|_([0-9])", _to_sub, s)
+
+    # Tidy spacing around middle dot, single-letter variables after Greek symbols (e.g. "ω t" -> "ωt"), and multiple spaces
+    s = re.sub(r"([ωΩφΦπΔλαβγθμσρ])\s+([A-Za-z])(?![A-Za-zÀ-ỹ])", r"\1\2", s)
+    s = re.sub(r"\s*·\s*", "·", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    return s.strip()
 
 
 def _extract_docx(content: bytes) -> Tuple[str, List[Tuple[str, bytes, str]]]:
@@ -245,10 +367,15 @@ def _build_system_instruction(
         "Bạn là Smart Assist — trợ lý tạo thẻ Flashcard học tập thông minh của hệ thống ELearner (SmartFlash).\n"
         "Nhiệm vụ: dựa vào yêu cầu của người dùng và nội dung tài liệu đính kèm (nếu có), hãy trích xuất/tạo danh sách thẻ Flashcard chất lượng cao.\n"
         "Quy tắc bắt buộc:\n"
-        "- Mỗi thẻ gồm `term` (thuật ngữ/khái niệm/câu hỏi ngắn gọn, rõ ràng) và `definition` (định nghĩa/giải thích chính xác, súc tích), và `target_index` = -1.\n"
+        "- Mỗi thẻ gồm `term` (thuật ngữ/khái niệm/câu hỏi ngắn gọn, rõ ràng) và `definition` (định nghĩa/giải thích hoặc công thức chính xác, súc tích), và `target_index` = -1.\n"
         f"- Tiêu đề bộ thẻ hiện tại: '{title or '(chưa đặt)'}'.\n"
         f"- Ngôn ngữ mặt Thuật ngữ (term): {term_lang_desc}.\n"
         f"- Ngôn ngữ mặt Định nghĩa (definition): {def_lang_desc}.\n"
+        "- ƯU TIÊN YÊU CẦU NGÔN NGỮ & TỰ NHẬN DIỆN: Nếu người dùng chỉ định ngôn ngữ/chủ đề cụ thể trong yêu cầu (ví dụ 'tạo công thức vật lý', 'tiếng Nhật sang tiếng Anh'), hãy tuân thủ đúng yêu cầu đó và trả về mã ngôn ngữ chính xác nhất cho `detected_term_lang` và `detected_def_lang` trong tập [en, vi, ja, zh, ko, fr, de, es, math, chem] (ví dụ tên công thức tiếng Việt + công thức toán/vật lý -> `detected_term_lang='vi'`, `detected_def_lang='math'`; phương trình hóa học -> `'chem'`).\n"
+        "- QUY TẮC CÔNG THỨC TOÁN / VẬT LÝ / HÓA HỌC (RẤT QUAN TRỌNG):\n"
+        "  1. TUYỆT ĐỐI KHÔNG dùng ký pháp LaTeX thô như `$...$`, `\\omega`, `\\varphi`, `\\cdot`, `\\frac`, `\\sqrt`, `^2`, `_0`.\n"
+        "  2. BẮT BUỘC viết công thức bằng ký tự Unicode hiển thị trực tiếp đẹp mắt như Quizlet: `ω`, `φ`, `π`, `Δ`, `λ`, `α`, `β`, `θ`, `·`, `×`, `÷`, `±`, `≈`, `≤`, `≥`, `√`, `→`, chỉ số trên (`²`, `³`, `ⁿ`), chỉ số dưới (`₀`, `₁`, `₂`, `H₂O`, `SO₄²⁻`). Ví dụ chuẩn: `x = A·cos(ωt + φ)`, `v = -ωA·sin(ωt + φ)`, `a = -ω²x`, `T = 2π/ω`.\n"
+        "  3. Khi người dùng yêu cầu tạo bộ thẻ *công thức*, mặt `term` chỉ ghi TÊN công thức ngắn gọn (vd: 'Phương trình li độ', 'Vận tốc tức thời'), mặt `definition` chỉ ghi CÔNG THỨC gọn sạch (không viết đoạn văn giải thích dài dòng trừ khi người dùng yêu cầu giải thích).\n"
         "- Nếu người dùng chỉ định rõ số lượng thẻ (ví dụ 'tạo 4 thẻ', '10 từ vựng'), hãy tạo ĐÚNG số lượng đó; nếu không chỉ định, mặc định tạo 5 thẻ chất lượng nhất."
         f"{gibberish_rule}"
         f"{existing_block}"
@@ -268,10 +395,11 @@ async def generate_smart_assist_cards(
     files: Optional[List[UploadFile]] = None,
 ) -> Dict[str, Any]:
     api_key = (settings.GEMINI_API_KEY or "").strip()
-    if not api_key or api_key == "your_gemini_api_key_here":
+    has_gemini_key = bool(api_key and api_key != "your_gemini_api_key_here")
+    if not has_gemini_key and not has_any_configured_provider():
         raise HTTPException(
             status_code=503,
-            detail="Chưa cấu hình GEMINI_API_KEY trong ai-ml-service/.env. Vui lòng thêm khóa Gemini API để sử dụng Trợ lý thông minh.",
+            detail="Chưa cấu hình API key AI trong ai-ml-service/.env. Vui lòng thêm GEMINI_API_KEY hoặc GROQ_API_KEY để sử dụng Trợ lý thông minh.",
         )
 
     model_name = (
@@ -383,6 +511,8 @@ async def generate_smart_assist_cards(
             "responseSchema": {
                 "type": "OBJECT",
                 "properties": {
+                    "detected_term_lang": {"type": "STRING"},
+                    "detected_def_lang": {"type": "STRING"},
                     "cards": {
                         "type": "ARRAY",
                         "items": {
@@ -402,74 +532,96 @@ async def generate_smart_assist_cards(
         },
     }
 
+    fallback_gemini = [m.strip() for m in (settings.GEMINI_FALLBACK_MODELS or "").split(",") if m.strip()]
     candidate_models: List[str] = []
-    for candidate in (model_name, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"):
+    for candidate in (model_name, settings.GEMINI_MODEL, settings.GEMINI_PREMIUM_MODEL, *fallback_gemini):
         if candidate and candidate not in candidate_models:
             candidate_models.append(candidate)
 
+    has_inline_binary = any("inlineData" in p for p in parts)
     resp = None
     active_model = model_name
-    try:
-        async with httpx.AsyncClient(timeout=55.0) as client:
-            for candidate in candidate_models:
-                active_model = candidate
-                url = f"{GEMINI_API_BASE}/{candidate}:generateContent?key={api_key}"
-                # Retry once on transient 503/429 overload before falling back to next model
-                for attempt in range(2):
-                    resp = await client.post(url, json=payload)
-                    if resp.status_code not in (429, 503):
-                        break
-                    if attempt == 0:
-                        logger.warning(
-                            "Gemini model '%s' returned %s (high demand), retrying in 1s...",
-                            candidate,
-                            resp.status_code,
-                        )
-                        await asyncio.sleep(1.0)
-                if resp.status_code not in (404, 429, 503):
-                    break
-                logger.warning(
-                    "Gemini model '%s' returned %s, trying next fallback model...",
-                    candidate,
-                    resp.status_code,
-                )
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Gemini AI phản hồi quá thời gian. Vui lòng thử lại với nội dung ngắn hơn.")
-    except httpx.HTTPError as exc:
-        logger.error("Gemini HTTP error: %s", exc)
-        raise HTTPException(status_code=502, detail="Không thể kết nối tới Gemini API.")
-
-    model_name = active_model
-
-    if resp.status_code >= 400:
-        err_msg = ""
-        try:
-            err_msg = resp.json().get("error", {}).get("message", "")
-        except Exception:
-            err_msg = resp.text[:200]
-        logger.error("Gemini API error %s: %s", resp.status_code, err_msg)
-        if resp.status_code in (429, 503):
-            raise HTTPException(
-                status_code=503,
-                detail="Máy chủ Gemini AI đang tạm thời quá tải. Vui lòng thử lại sau vài giây.",
-            )
-        raise HTTPException(
-            status_code=502,
-            detail=f"Gemini API trả lỗi ({resp.status_code}): {err_msg or 'Vui lòng kiểm tra GEMINI_API_KEY.'}",
-        )
-
-    data = resp.json()
     raw_text = ""
-    try:
-        candidates = data.get("candidates") or []
-        if candidates:
-            cand_parts = candidates[0].get("content", {}).get("parts") or []
-            raw_text = "".join(p.get("text", "") for p in cand_parts).strip()
-    except Exception:
-        raw_text = ""
+
+    if has_gemini_key:
+        try:
+            async with httpx.AsyncClient(timeout=55.0) as client:
+                for candidate in candidate_models:
+                    active_model = candidate
+                    url = f"{GEMINI_API_BASE}/{candidate}:generateContent?key={api_key}"
+                    # Retry once on transient 503/429 overload before falling back to next model
+                    for attempt in range(2):
+                        resp = await client.post(url, json=payload)
+                        if resp.status_code not in (429, 503):
+                            break
+                        if attempt == 0:
+                            logger.warning(
+                                "Gemini model '%s' returned %s (high demand), retrying in 1s...",
+                                candidate,
+                                resp.status_code,
+                            )
+                            await asyncio.sleep(1.0)
+                    if resp.status_code not in (404, 429, 503):
+                        break
+                    logger.warning(
+                        "Gemini model '%s' returned %s, trying next fallback model...",
+                        candidate,
+                        resp.status_code,
+                    )
+        except (httpx.TimeoutException, httpx.HTTPError) as exc:
+            logger.warning("Gemini Smart Assist failed (%s), will try text fallback if eligible", type(exc).__name__)
+            resp = None
+
+    if resp is not None and resp.status_code < 400:
+        model_name = active_model
+        data = resp.json()
+        try:
+            candidates = data.get("candidates") or []
+            if candidates:
+                cand_parts = candidates[0].get("content", {}).get("parts") or []
+                raw_text = "".join(p.get("text", "") for p in cand_parts).strip()
+        except Exception:
+            raw_text = ""
+
+    # Text-only fallback to other configured providers (Groq / Cerebras / OpenRouter / DeepSeek / OpenAI)
+    if not raw_text and not has_inline_binary:
+        schema_hint = (
+            '\n\nBẮT BUỘC trả về JSON hợp lệ đúng định dạng:\n'
+            '{"detected_term_lang": "vi", "detected_def_lang": "en", '
+            '"cards": [{"term": "...", "definition": "...", "image_index": -1, "target_index": -1}]}'
+        )
+        fallback_result = await generate_with_fallback(
+            system_prompt=system_text + schema_hint,
+            messages=[{"role": "user", "content": user_instruction_text}],
+            temperature=0.4,
+            top_p=0.9,
+            max_tokens=2000,
+            json_mode=True,
+            prefer_premium_gemini=(model_tier or "").strip().lower() == "premium",
+            exclude_providers={"gemini"} if has_gemini_key else None,
+        )
+        if fallback_result and fallback_result.text:
+            raw_text = fallback_result.text.strip()
+            model_name = f"{fallback_result.provider}:{fallback_result.model}"
 
     if not raw_text:
-        raise HTTPException(status_code=502, detail="Gemini không trả về nội dung thẻ nào.")
+        if resp is not None and resp.status_code >= 400:
+            err_msg = ""
+            try:
+                err_msg = resp.json().get("error", {}).get("message", "")
+            except Exception:
+                err_msg = resp.text[:200]
+            logger.error("Gemini API error %s: %s", resp.status_code, err_msg)
+            if resp.status_code in (429, 503):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Máy chủ AI đang tạm thời quá tải. Vui lòng thử lại sau vài giây.",
+                )
+            raise HTTPException(
+                status_code=502,
+                detail=f"AI API trả lỗi ({resp.status_code}): {err_msg or 'Vui lòng kiểm tra API key.'}",
+            )
+        raise HTTPException(status_code=503, detail="Máy chủ AI tạm thời không phản hồi. Vui lòng thử lại sau vài giây.")
 
     # Strip accidental markdown code fences if any
     if raw_text.startswith("```"):
@@ -492,8 +644,8 @@ async def generate_smart_assist_cards(
     for idx_pos, item in enumerate(raw_cards or []):
         if not isinstance(item, dict):
             continue
-        term = str(item.get("term") or "").strip()
-        definition = str(item.get("definition") or "").strip()
+        term = _normalize_math_unicode(str(item.get("term") or ""))
+        definition = _normalize_math_unicode(str(item.get("definition") or ""))
         if selected_list:
             if not term and not definition:
                 continue
@@ -543,7 +695,14 @@ async def generate_smart_assist_cards(
             detail="Đã xảy ra lỗi khi tạo thẻ. Hãy thử nhập nội dung khác hoặc tự tạo thẻ thủ công.",
         )
 
+    raw_det_term = str(parsed.get("detected_term_lang") or "").strip().lower() if isinstance(parsed, dict) else ""
+    raw_det_def = str(parsed.get("detected_def_lang") or "").strip().lower() if isinstance(parsed, dict) else ""
+    detected_term_lang = raw_det_term if raw_det_term in VALID_LANG_CODES else None
+    detected_def_lang = raw_det_def if raw_det_def in VALID_LANG_CODES else None
+
     return {
         "model_used": model_name,
+        "detected_term_lang": detected_term_lang,
+        "detected_def_lang": detected_def_lang,
         "cards": result_cards,
     }

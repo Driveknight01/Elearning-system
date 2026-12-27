@@ -558,6 +558,19 @@ Lưu vết toàn bộ thao tác của Admin để phục vụ tra cứu bảo m�
 | `ip_address` | `VARCHAR(45)` | `NULL` | Địa chỉ IP thực hiện |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Thời điểm thực hiện |
 
+#### 3.37. Bảng `game_progress` (Migration `V5__game_progress.sql`)
+Lưu trữ bền vững tiến trình chơi dở các Minigame đơn (`BLOCKS`, `GEMS`) dưới dạng `JSONB` để người dùng có thể thoát ra và tiếp tục trên mọi thiết bị.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | ID bản ghi |
+| `user_id` | `BIGINT` | `FK -> users(id) ON DELETE CASCADE` | Người chơi |
+| `set_id` | `BIGINT` | `FK -> flashcard_sets(id) ON DELETE CASCADE` | Bộ thẻ đang chơi |
+| `game_type` | `VARCHAR(20)` | `NOT NULL` | `'BLOCKS'`, `'GEMS'` |
+| `state_json` | `JSONB` | `NOT NULL` | Toàn bộ trạng thái bàn chơi (grid/board, pieces, score, moves, overloadMeter, options, thẻ đúng/sai) |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Thời điểm lưu gần nhất |
+| *Unique Constraint* | `UNIQUE(user_id, set_id, game_type)` | | Mỗi người dùng chỉ giữ 1 bản lưu dở cho mỗi (bộ thẻ, game) |
+
 ---
 
 ## 4. Chiến lược Đánh Index Tối ưu Hiệu năng trên PostgreSQL

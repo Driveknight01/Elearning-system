@@ -4,6 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, File, Form, UploadFile
 from pydantic import BaseModel, Field
 
+from app.chatbot.chat_service import generate_emind_reply
 from app.chatbot.smart_assist_service import generate_smart_assist_cards
 
 router = APIRouter(prefix="/chatbot", tags=["AI Chatbot & Tutor"])
@@ -23,14 +24,24 @@ class SmartAssistCardItem(BaseModel):
 
 class SmartAssistGenerateResponse(BaseModel):
     model_used: str
+    detected_term_lang: Optional[str] = None
+    detected_def_lang: Optional[str] = None
     cards: List[SmartAssistCardItem] = Field(default_factory=list)
 
 
 class SuggestedFlashcardSet(BaseModel):
-    title: str
+    title: Optional[str] = None
     description: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     cards: List[CardItem] = Field(default_factory=list)
+    search_mode: Optional[bool] = None
+    search_query: Optional[str] = None
+    search_keywords: List[str] = Field(default_factory=list)
+
+
+class ChatHistoryItem(BaseModel):
+    role: str
+    content: str
 
 
 class ChatMessageRequest(BaseModel):
@@ -38,6 +49,10 @@ class ChatMessageRequest(BaseModel):
     user_id: Optional[int] = None
     current_set_id: Optional[int] = None
     user_prompt: str
+    set_title: Optional[str] = None
+    cards: List[CardItem] = Field(default_factory=list)
+    weak_terms: List[str] = Field(default_factory=list)
+    history: List[ChatHistoryItem] = Field(default_factory=list)
 
 
 class ChatMessageResponse(BaseModel):
@@ -47,19 +62,25 @@ class ChatMessageResponse(BaseModel):
         description="'GENERAL_CHAT' hoặc 'GENERATE_FLASHCARD_SET'",
     )
     suggested_set: Optional[SuggestedFlashcardSet] = None
+    session_title: Optional[str] = Field(
+        default=None,
+        description="Tiêu đề tóm tắt ngắn gọn (3-7 từ) cho thanh sidebar của cuộc trò chuyện",
+    )
 
 
 @router.post("/chat", response_model=ChatMessageResponse)
 async def chat_with_tutor(request: ChatMessageRequest):
     """
-    Endpoint gia sư AI nhận ngữ cảnh và sinh bộ thẻ theo JSON schema.
-    Sẽ được hoàn thiện ở task T4.1.
+    Endpoint gia sư AI EMind nhận ngữ cảnh học tập + lịch sử chat và gọi Gemini API.
     """
-    return ChatMessageResponse(
-        reply="Xin chào! Tôi là trợ lý học tập SmartFlash AI. Tôi có thể giải thích bài học hoặc tạo bộ thẻ ôn tập cho bạn.",
-        intent="GENERAL_CHAT",
-        suggested_set=None,
+    result = await generate_emind_reply(
+        user_prompt=request.user_prompt,
+        history=[h.model_dump() for h in request.history],
+        set_title=request.set_title,
+        cards=[c.model_dump() for c in request.cards],
+        weak_terms=request.weak_terms,
     )
+    return ChatMessageResponse(**result)
 
 
 @router.post("/smart-assist/generate", response_model=SmartAssistGenerateResponse)

@@ -33,4 +33,9 @@ public class LiveTeamQuestionState {
 
     @Builder.Default
     private Map<String, List<String>> optionsByParticipantId = new HashMap<>();
+
+    @Builder.Default
+    private Map<String, List<String>> optionImageUrlsByParticipantId = new HashMap<>();
+
+    private List<String> optionImageUrls;
 }

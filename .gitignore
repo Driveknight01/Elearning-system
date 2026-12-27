@@ -55,6 +55,7 @@ hs_err_pid*
 replay_pid*
 uploads/
 !uploads/.gitkeep
+scripts/seed_cache/
 
 # ==============================================================================
 # 4. AI / ML Microservice — Python / FastAPI / PyTorch
@@ -117,3 +118,6 @@ captures/
 *.ap_
 *.dex
 output-metadata.json
+
+dkt_training_report/
+docs/*.docx

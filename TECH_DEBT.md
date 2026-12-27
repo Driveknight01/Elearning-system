@@ -39,3 +39,21 @@ Tài liệu này ghi nhận các hạng mục còn hạn chế hoặc tạm hoã
   2. **AI Step-by-Step Solver (`ai-ml-service`)**: Cho phép người dùng/giáo viên chụp ảnh hoặc gõ đề bài tập, AI (LLM) tự động phân tích và sinh 3 bước giải chi tiết chuẩn LaTeX và JSON để xuất bản.
   3. **Cầu nối hệ sinh thái Flashcard**: Tính năng 1-click chuyển đổi các thuật ngữ/công thức từ bài tập sách giáo khoa thành bộ Flashcard để học theo FSRS.
   4. **Clients**: Web Tree Catalog + Step View và Android `TextbookDetailActivity` (Expandable list / ViewPager2).
+
+---
+
+## 5. Phase 4 / Sau Phase 5 — Chatbot EMind truy cập Lịch sử & Tiến độ Học tập Cá nhân hóa
+- **Bối cảnh & Mục tiêu**: Cho phép Chatbot **EMind** trả lời chính xác các câu hỏi về tiến độ học trong ngày, tiến độ xuyên suốt, tỷ lệ đúng theo từng chế độ học (`Flashcard`, `Learn`, `Write`, `Spell`, `Test`, `Match`...) và gợi ý các thẻ hay quên nhất (điểm khác biệt cá nhân hóa vượt trội so với Quizlet).
+- **Lý do đưa vào Nợ Kỹ thuật / Backlog**: Cần hoàn thiện đầy đủ dữ liệu học tập thật từ **Phase 5** (FSRS + DKT + các chế độ học liệu) trước khi nối đồng bộ vào Chatbot.
+- **Nguyên tắc & Thiết kế kỹ thuật dự kiến**:
+  1. **Chỉ tổng hợp dữ liệu tóm tắt (Aggregated Summary), không bơm raw logs**: Spring Boot ([AiChatService.java](file:///d:/Elearning-system/backend-springboot/src/main/java/com/elearning/module/chatbot/service/AiChatService.java)) chỉ tổng hợp 1 block gọn (~150–250 tokens) gồm: số thẻ đã ôn / đến hạn trong ngày, tổng số thẻ thành thạo / đang học xuyên suốt, thống kê tỷ lệ đúng theo từng chế độ học, và Top 5–8 thẻ hay sai/quên nhất (`lapses`/`difficulty` cao) để tránh tốn token và không vượt giới hạn TPM của Groq/OpenRouter.
+  2. **Bơm ngữ cảnh theo nhu cầu (On-demand)**: Chỉ query và đính kèm block `[TIẾN ĐỘ HỌC TẬP CỦA NGƯỜI DÙNG]` khi câu hỏi liên quan đến lịch sử/tiến độ/kế hoạch ôn tập; không bơm vào các câu hỏi kiến thức STEM/Ngoại ngữ/Quiz/Tạo bộ thẻ thông thường.
+  3. **Cô lập bảo mật theo `userId`**: Lấy `userId` trực tiếp từ JWT trên Spring Boot, không gửi thông tin định danh nhạy cảm (email, mật khẩu...) sang LLM.
+
+---
+
+## 6. Phase 5 & Phase 6 — Web Frontend: Hiển thị ảnh thẻ trên các trang Tổng kết / Kết quả (Result & Summary Screens)
+- **Vấn đề**: Hiện tại giao diện chơi/học chính của các chế độ (`Flashcard`, `Learn`, `Test`, `Match`, `Blast`, `Gems`, `Blocks` và các chế độ `Live`: *Match Live, Blast Live, Classic/Team Live*) đã hỗ trợ hiển thị mặt thẻ chứa ảnh và cả ảnh + chữ, nhưng **các màn hình Tổng kết / Kết quả (Result / Review / Missed Cards)** sau khi hoàn thành phiên học hoặc ván chơi vẫn chỉ hiển thị text (dẫn đến các thẻ chỉ có ảnh hiển thị `...` hoặc thiếu ảnh minh họa).
+- **Hướng xử lý dự kiến**:
+  - Đưa `imageUrl` (và `promptSide` nếu có) vào danh sách thẻ sai/đúng ở các màn kết quả (bao gồm cả `attemptReviews` trong Live Game DTO từ Backend).
+  - Tạo một component hiển thị mặt thẻ dùng chung (`CardFacePreview.jsx`) gọi `parseCardMedia` + `isPlaceholderCardText` để render đồng nhất ảnh / ảnh+chữ / chữ trên toàn bộ các trang kết quả của Web & Android.

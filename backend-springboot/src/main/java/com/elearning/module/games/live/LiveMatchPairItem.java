@@ -19,6 +19,7 @@ public class LiveMatchPairItem {
     private Long cardId;
     private String term;
     private String definition;
+    private String imageUrl;
 
     public LiveMatchPairDto toDto() {
         return LiveMatchPairDto.builder()
@@ -26,6 +27,7 @@ public class LiveMatchPairItem {
                 .cardId(cardId)
                 .term(term)
                 .definition(definition)
+                .imageUrl(imageUrl)
                 .build();
     }
 }

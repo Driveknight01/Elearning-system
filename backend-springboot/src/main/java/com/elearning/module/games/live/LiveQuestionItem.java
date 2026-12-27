@@ -22,6 +22,7 @@ public class LiveQuestionItem {
     private String prompt;
     private String imageUrl;
     private List<String> options;
+    private List<String> optionImageUrls;
     private String correctAnswer;
     private int correctOptionIndex;
     private int timeLimitSec;
