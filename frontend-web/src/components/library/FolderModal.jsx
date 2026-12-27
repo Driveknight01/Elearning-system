@@ -1,38 +1,46 @@
-import React, { useEffect, useState } from 'react';
-import { X, FolderPlus, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Loader2 } from 'lucide-react';
 import folderApi from '../../api/folderApi';
+import { useFolderStore } from '../../store/useFolderStore';
 import { extractApiErrorMessage } from '../../utils/userHelpers';
-
-const VISIBILITY_OPTIONS = [
-  { value: 'PUBLIC', label: 'Công khai (Mọi người đều xem được)' },
-  { value: 'LINK_ONLY', label: 'Chỉ người có liên kết' },
-  { value: 'PRIVATE', label: 'Riêng tư (Chỉ mình tôi)' },
-];
+import { QUIZLET_POPUP_BACKDROP_CLASS } from '../common/modalStyles';
 
 export default function FolderModal({ open, initialFolder, onClose, onSaved }) {
   const isEdit = Boolean(initialFolder?.id);
   const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState('PUBLIC');
-  const [regenerateShareToken, setRegenerateShareToken] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
     setName(initialFolder?.name || '');
-    setDescription(initialFolder?.description || '');
-    setVisibility(initialFolder?.visibility || 'PUBLIC');
-    setRegenerateShareToken(false);
     setError('');
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
   }, [open, initialFolder]);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, submitting, onClose]);
+
   if (!open) return null;
+
+  const canSubmit = Boolean(name.trim()) && !submitting;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Tên thư mục không được để trống.');
+      setError('Tiêu đề thư mục không được để trống.');
       return;
     }
     setSubmitting(true);
@@ -40,13 +48,15 @@ export default function FolderModal({ open, initialFolder, onClose, onSaved }) {
     try {
       const payload = {
         name: name.trim(),
-        description: description.trim() || null,
-        visibility,
-        ...(isEdit ? { regenerateShareToken } : {}),
+        description: initialFolder?.description || null,
+        visibility: initialFolder?.visibility || 'PUBLIC',
       };
       const res = isEdit
         ? await folderApi.updateFolder(initialFolder.id, payload)
         : await folderApi.createFolder(payload);
+      if (res?.data) {
+        useFolderStore.getState().upsertFolder(res.data);
+      }
       onSaved?.(res?.data);
       onClose?.();
     } catch (err) {
@@ -57,102 +67,70 @@ export default function FolderModal({ open, initialFolder, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-[#202140] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FolderPlus className="w-5 h-5 text-[#4255FF]" />
-            <h3 className="text-lg font-extrabold text-[#282E3E] dark:text-white">
+    <div
+      className={QUIZLET_POPUP_BACKDROP_CLASS}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) {
+          onClose?.();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="folder-modal-title"
+        className="w-full max-w-[774px] bg-white dark:bg-[#202140] rounded-[20px] shadow-[0_20px_60px_rgba(15,23,42,0.22)] relative quizlet-popup-drop-in overflow-hidden"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          aria-label="Đóng"
+          className="absolute top-5 right-5 w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#2E3856] dark:hover:bg-[#3A466B] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <X className="w-[18px] h-[18px]" strokeWidth={2.2} />
+        </button>
+
+        <form onSubmit={handleSubmit}>
+          <div className="px-8 sm:px-9 pt-10 pb-10">
+            <h3
+              id="folder-modal-title"
+              className="text-[26px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#282E3E] dark:text-white pr-10"
+            >
               {isEdit ? 'Chỉnh sửa thư mục' : 'Tạo thư mục mới'}
             </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="rounded-xl bg-red-50 dark:bg-[#431F25] px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-300">
-              {error}
-            </div>
-          )}
+            {error && (
+              <div className="mt-4 rounded-xl bg-red-50 dark:bg-[#431F25] px-4 py-2.5 text-[13px] font-semibold text-red-600 dark:text-red-300">
+                {error}
+              </div>
+            )}
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wide text-[#586380] dark:text-[#A8B1D1] mb-1.5">
-              Tên thư mục *
-            </label>
-            <input
-              type="text"
-              maxLength={150}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ví dụ: Từ vựng IELTS Academic"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#F6F7FB] dark:bg-[#0A082D] border border-[#D9DDE8] dark:border-[#2E3856] text-sm font-medium text-[#282E3E] dark:text-white outline-none focus:border-[#4255FF]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wide text-[#586380] dark:text-[#A8B1D1] mb-1.5">
-              Mô tả
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ghi chú ngắn gọn về các bộ thẻ trong thư mục..."
-              className="w-full p-3.5 rounded-xl bg-[#F6F7FB] dark:bg-[#0A082D] border border-[#D9DDE8] dark:border-[#2E3856] text-sm font-medium text-[#282E3E] dark:text-white outline-none focus:border-[#4255FF] resize-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wide text-[#586380] dark:text-[#A8B1D1] mb-1.5">
-              Quyền truy cập
-            </label>
-            <select
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-[#F6F7FB] dark:bg-[#0A082D] border border-[#D9DDE8] dark:border-[#2E3856] text-sm font-semibold text-[#282E3E] dark:text-white outline-none focus:border-[#4255FF]"
-            >
-              {VISIBILITY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isEdit && (
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#586380] dark:text-[#A8B1D1] cursor-pointer">
+            <div className="mt-6">
               <input
-                type="checkbox"
-                checked={regenerateShareToken}
-                onChange={(e) => setRegenerateShareToken(e.target.checked)}
-                className="rounded border-[#D9DDE8] text-[#4255FF] focus:ring-[#4255FF]"
+                ref={inputRef}
+                type="text"
+                maxLength={150}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Tiêu đề"
+                className="w-full h-[50px] px-4 rounded-[10px] bg-white dark:bg-[#0A082D] border-[1.5px] border-[#9AA7FF] focus:border-[#4255FF] dark:border-[#4B5884] dark:focus:border-[#8C9EFF] text-[15px] font-medium text-[#282E3E] dark:text-white placeholder:text-[#939BB4] dark:placeholder:text-[#7E89AC] outline-none transition-colors"
               />
-              Tạo lại mã chia sẻ (Share Token) mới
-            </label>
-          )}
+            </div>
+          </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-sm font-bold text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]"
-            >
-              Hủy
-            </button>
+          <div className="pl-8 sm:pl-9 pr-5 sm:pr-6 py-4 border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-end">
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#4255FF] hover:bg-[#3545E0] text-white text-sm font-bold disabled:opacity-60 transition"
+              disabled={!canSubmit}
+              className={`inline-flex items-center justify-center gap-2 h-[42px] px-6 rounded-full text-[14px] font-bold transition-colors ${
+                canSubmit
+                  ? 'bg-[#4255FF] hover:bg-[#3545E0] text-white cursor-pointer shadow-xs'
+                  : 'bg-[#F6F7FB] dark:bg-[#2E3856]/60 text-[#C4CADB] dark:text-[#64708D] cursor-not-allowed'
+              }`}
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isEdit ? 'Lưu thay đổi' : 'Tạo thư mục'}
+              <span>{isEdit ? 'Lưu thay đổi' : 'Tạo thư mục'}</span>
             </button>
           </div>
         </form>

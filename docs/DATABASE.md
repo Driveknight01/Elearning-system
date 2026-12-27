@@ -405,6 +405,14 @@ Quản lý Nhóm học tự lập của người học.
 | `study_group_members` | `group_id (FK -> study_groups)`, `user_id (FK -> users)`, `role VARCHAR(20) DEFAULT 'MEMBER'` (`'OWNER'`, `'MEMBER'`), `joined_at`, `PRIMARY KEY (group_id, user_id)` | Thành viên nhóm |
 | `study_group_sets` | `group_id (FK -> study_groups)`, `set_id (FK -> flashcard_sets)`, `shared_by (FK -> users)`, `shared_at`, `PRIMARY KEY (group_id, set_id)` | Bộ thẻ chia sẻ trong nhóm |
 
+#### 3.16b. Bảng `friends_activities` và `friends_activity_participants` (Học cùng bạn bè — V4 Migration)
+Lưu trữ bền vững các phiên **Học cùng bạn bè (Study with Friends)**, tiến độ nhóm, kết quả tổng hợp và checkpoint học dở của từng thành viên (hết hạn tự động sau 24 giờ kể từ lúc tạo).
+
+| Bảng | Các cột chính | Mô tả |
+| :--- | :--- | :--- |
+| `friends_activities` | `session_id VARCHAR(64) (PK)`, `set_id (FK -> flashcard_sets ON DELETE SET NULL)`, `share_token VARCHAR(64)`, `set_title VARCHAR(255)`, `card_count INT`, `mode_key VARCHAR(32)`, `mode_title VARCHAR(100)`, `created_at TIMESTAMPTZ`, `expires_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ` | Phiên hoạt động Học cùng bạn bè |
+| `friends_activity_participants` | `session_id (FK -> friends_activities ON DELETE CASCADE)`, `participant_id VARCHAR(100)`, `user_id (FK -> users ON DELETE SET NULL)`, `name VARCHAR(150)`, `avatar_url TEXT`, `is_host BOOLEAN`, `status VARCHAR(20)`, `progress_pct INT`, `accuracy_pct INT`, `score INT`, `time_ms BIGINT`, `missed_card_ids JSONB`, `known_card_ids JSONB`, `checkpoint_state JSONB`, `is_active BOOLEAN`, `joined_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ`, `PRIMARY KEY (session_id, participant_id)` | Tiến độ, điểm số, danh sách thẻ sai/đã thuộc và checkpoint học dở (`checkpoint_state`) của từng thành viên trong phiên |
+
 ---
 
 ### Phân hệ 6: Gamification – Chuỗi học & Thành tựu (`gamification`)
@@ -549,6 +557,19 @@ Lưu vết toàn bộ thao tác của Admin để phục vụ tra cứu bảo m�
 | `details_json` | `JSONB` | `NULL` | Lưu giá trị trước và sau khi thay đổi (`{ "before": ..., "after": ... }`) |
 | `ip_address` | `VARCHAR(45)` | `NULL` | Địa chỉ IP thực hiện |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Thời điểm thực hiện |
+
+#### 3.37. Bảng `game_progress` (Migration `V5__game_progress.sql`)
+Lưu trữ bền vững tiến trình chơi dở các Minigame đơn (`BLOCKS`, `GEMS`) dưới dạng `JSONB` để người dùng có thể thoát ra và tiếp tục trên mọi thiết bị.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | ID bản ghi |
+| `user_id` | `BIGINT` | `FK -> users(id) ON DELETE CASCADE` | Người chơi |
+| `set_id` | `BIGINT` | `FK -> flashcard_sets(id) ON DELETE CASCADE` | Bộ thẻ đang chơi |
+| `game_type` | `VARCHAR(20)` | `NOT NULL` | `'BLOCKS'`, `'GEMS'` |
+| `state_json` | `JSONB` | `NOT NULL` | Toàn bộ trạng thái bàn chơi (grid/board, pieces, score, moves, overloadMeter, options, thẻ đúng/sai) |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Thời điểm lưu gần nhất |
+| *Unique Constraint* | `UNIQUE(user_id, set_id, game_type)` | | Mỗi người dùng chỉ giữ 1 bản lưu dở cho mỗi (bộ thẻ, game) |
 
 ---
 

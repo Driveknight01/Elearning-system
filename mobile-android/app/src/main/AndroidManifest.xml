@@ -73,6 +73,20 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.study.AdaptiveLearnActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.study.GameMatchActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.study.GameBlocksActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.set.SetOptionsActivity"
             android:exported="false" />
 

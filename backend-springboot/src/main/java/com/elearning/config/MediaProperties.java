@@ -16,6 +16,7 @@ public class MediaProperties {
 
     private String pixabayApiKey = "";
     private String unsplashAccessKey = "";
+    private boolean wikimediaEnabled = true;
     private String pollinationsBaseUrl = "https://image.pollinations.ai/prompt";
     private int timeoutMs = 8000;
 }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="84dp"
+    android:viewportWidth="84"
+    android:viewportHeight="84">
+    <!-- Pink burst rays above trophy -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EC4899"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M42,8 L42,15 M30,11 L33.5,17 M54,11 L50.5,17" />
+    <!-- Trophy handles -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFD02C"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M25,25 L17,25 C14,25 13,34 19,38 L26,41 M59,25 L67,25 C70,25 71,34 65,38 L58,41" />
+    <!-- Trophy cup body -->
+    <path
+        android:fillColor="#FFD02C"
+        android:pathData="M24,21 L60,21 C60,40 53,53 42,55 C31,53 24,40 24,21 Z" />
+    <!-- Pink Q inside cup -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EC4899"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M42,30 A6.5,6.5 0 1,1 41.99,30 Z M44,39 L48.5,43.5" />
+    <!-- Trophy stem -->
+    <path
+        android:fillColor="#FFD02C"
+        android:pathData="M38,54 L46,54 L46,66 L38,66 Z" />
+    <!-- Pink pedestal base -->
+    <path
+        android:fillColor="#EC4899"
+        android:pathData="M30,65 L54,65 C55.5,65 57,66.5 57,68.5 L57,72 L27,72 L27,68.5 C27,66.5 28.5,65 30,65 Z" />
+</vector>

@@ -138,6 +138,9 @@ export function createDraftCard(partial = {}) {
     definition: partial.definition ?? '',
     hint: partial.hint ?? '',
     imageUrl: partial.imageUrl ?? '',
+    imageSide: partial.imageSide === 'term' ? 'term' : 'definition',
+    termImageUrl: partial.termImageUrl ?? '',
+    defImageUrl: partial.defImageUrl ?? '',
     audioUrl: partial.audioUrl ?? '',
     conceptTag: partial.conceptTag ?? '',
   };

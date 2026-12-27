@@ -4,23 +4,23 @@ import { ArrowRight, CalendarClock, Compass, Layers, X } from 'lucide-react';
 const SORT_MODES = [
   {
     key: 'browse',
-    title: 'Xem lướt (Browsing)',
-    description: 'Lật thẻ tiêu chuẩn. Tuyệt vời để làm quen với các thuật ngữ.',
+    title: 'Duyệt tìm',
+    description: 'Duyệt thẻ theo cách thông thường. Phù hợp để làm quen với các thuật ngữ.',
     icon: Compass,
   },
   {
     key: 'basic',
-    title: 'Phân loại cơ bản (Basic sorting)',
+    title: 'Phân loại cơ bản',
     description:
-      'Phân loại thẻ truyền thống. Phù hợp để học từ mới và ôn cấp tốc.',
+      'Phân loại thẻ ghi nhớ theo cách truyền thống. Hiệu quả để học các thuật ngữ mới nhanh chóng.',
     icon: Layers,
   },
   {
     key: 'spaced',
-    title: 'Lặp lại ngắt quãng (Spaced repetition sorting)',
+    title: 'Phân loại với lặp lại ngắt quãng',
     isNew: true,
     description:
-      'Sắp xếp khoa học bằng FSRS-4.5 & DKT. Tối ưu cho học dài hạn và tiết kiệm thời gian.',
+      'Phân loại theo khoa học. Tối ưu hóa cho việc học lâu dài và hiệu quả về mặt thời gian.',
     icon: CalendarClock,
   },
 ];
@@ -64,62 +64,65 @@ export default function SortFlashcardsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[780px] bg-white dark:bg-[#202140] rounded-3xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden animate-slide-next">
-        {/* Header */}
-        <div className="px-8 pt-7 pb-4 flex items-center justify-between gap-4">
-          <h2 className="text-2xl sm:text-[30px] font-bold text-[#282E3E] dark:text-white tracking-tight">
-            Chọn cách sắp xếp thẻ
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            className="w-10 h-10 rounded-full hover:bg-[#F1F3F8] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+      <div className="w-full max-w-[780px] h-[496px] max-h-[84vh] bg-white dark:bg-[#202140] rounded-3xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden flex flex-col relative animate-slide-next">
+        {/* Scrollable Body (title & options shifted down +9px -> pt-[37px]) */}
+        <div className="flex-1 overflow-y-auto modal-soft-scrollbar px-8 pt-[37px] pb-7">
+          {/* Header */}
+          <div className="pb-[26px] flex items-center justify-between gap-4">
+            <h2 className="font-hurme text-2xl sm:text-[30px] font-bold text-[#282E3E] dark:text-white tracking-tight">
+              Chọn cách phân loại thẻ
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng"
+              className="w-10 h-10 rounded-full hover:bg-[#F1F3F8] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-        {/* Options */}
-        <div className="px-8 pb-4 space-y-3.5">
-          {SORT_MODES.map((mode) => {
-            const Icon = mode.icon;
-            const active = selected === mode.key;
-            return (
-              <button
-                key={mode.key}
-                type="button"
-                onClick={() => setSelected(mode.key)}
-                className={`w-full px-6 py-5 rounded-2xl border-2 text-left flex items-center gap-4 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#EEF2FF]/85 border-[#4255FF] ring-2 ring-[#4255FF]/25 dark:bg-[#2E3856] dark:border-[#8E9BFF] dark:ring-[#8E9BFF]/25'
-                    : 'bg-[#F6F7FB] border-transparent hover:bg-[#EEF2FF]/50 hover:border-[#6B82FF] hover:ring-2 hover:ring-[#4255FF]/20 dark:bg-[#171936] dark:hover:bg-[#2E3856]/70 dark:hover:border-[#8E9BFF]'
-                }`}
-              >
-                <Icon className="w-5 h-5 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
+          {/* Options (CRUD-style crisp periwinkle border when selected) */}
+          <div className="space-y-4 pb-2">
+            {SORT_MODES.map((mode) => {
+              const Icon = mode.icon;
+              const active = selected === mode.key;
+              return (
+                <button
+                  key={mode.key}
+                  type="button"
+                  onClick={() => setSelected(mode.key)}
+                  className={`w-full px-6 py-6 rounded-2xl border-2 text-left flex items-center gap-4 transition cursor-pointer focus:outline-none ${
+                    active
+                      ? 'bg-[#DCE4FF]/65 border-[#8B98FF] dark:bg-[#2E3856] dark:border-[#94A1FF]'
+                      : 'bg-[#F6F7FB] border-transparent hover:bg-[#ECEFF5] dark:bg-[#171936] dark:hover:bg-[#262B4D]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                      {mode.title}
-                    </span>
-                    {mode.isNew && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#86E8FF] text-[#0D2B45]">
-                        Mới
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[15.5px] font-bold text-[#282E3E] dark:text-white">
+                        {mode.title}
                       </span>
-                    )}
+                      {mode.isNew && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#86E8FF] text-[#0D2B45]">
+                          Mới
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[13.5px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-snug">
+                      {mode.description}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[13px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-snug">
-                    {mode.description}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-8 pt-4 pb-7 flex justify-end">
+        {/* Footer with crisp divider line above Start button (+4px down, +4px right) */}
+        <div className="pl-8 pr-[28px] pt-[15px] pb-[20px] border-t border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] flex justify-end shrink-0">
           <button
             type="button"
             onClick={() => {

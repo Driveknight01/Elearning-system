@@ -78,7 +78,7 @@ export default function FolderDetailModal({ folderId, mySets = [], onClose, onCh
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] bg-[#282E3E]/60 flex items-center justify-center p-4 quizlet-popup-backdrop">
       <div className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-white dark:bg-[#202140] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden">
         <div className="px-6 py-4 border-b border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">

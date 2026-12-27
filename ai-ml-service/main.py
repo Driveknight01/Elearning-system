@@ -1,11 +1,21 @@
+import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timezone
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s: %(name)s - %(message)s",
+)
+# Keep third-party HTTP debug noise quiet
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 from app.core.config import settings
 from app.dkt.router import router as dkt_router
 from app.ocr.router import router as ocr_router
 from app.chatbot.router import router as chatbot_router
+from app.grading.router import router as grading_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -28,6 +38,7 @@ app.add_middleware(
 app.include_router(dkt_router)
 app.include_router(ocr_router)
 app.include_router(chatbot_router)
+app.include_router(grading_router)
 
 
 @app.get("/health", tags=["Health"])

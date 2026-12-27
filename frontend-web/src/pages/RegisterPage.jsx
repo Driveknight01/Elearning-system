@@ -240,7 +240,7 @@ export default function RegisterPage() {
           <span className="text-[13px] font-medium text-[#586380]">
             Tôi đồng ý với{' '}
             <span className="font-bold text-[#282E3E]">Điều khoản dịch vụ</span> và{' '}
-            <span className="font-bold text-[#282E3E]">Chính sách bảo mật</span> của SmartFlash
+            <span className="font-bold text-[#282E3E]">Chính sách bảo mật</span> của ELearnX
           </span>
         </label>
 

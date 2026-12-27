@@ -108,8 +108,53 @@ class MediaServiceTest {
     }
 
     @Test
+    void searchStockImages_withWikimedia_parsesPages() {
+        MediaProperties props = new MediaProperties();
+        props.setWikimediaEnabled(true);
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer mockServer = MockRestServiceServer.bindTo(builder).build();
+        MediaService mediaService = new MediaService(props, localStorageService, flashcardRepository, builder.build());
+
+        String wikiJson = """
+                {
+                  "query": {
+                    "pages": {
+                      "7823406": {
+                        "pageid": 7823406,
+                        "title": "File:Red_Apple.jpg",
+                        "index": 1,
+                        "imageinfo": [
+                          {
+                            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Red_Apple.jpg/640px-Red_Apple.jpg",
+                            "thumbwidth": 640,
+                            "thumbheight": 580,
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Red_Apple.jpg",
+                            "mime": "image/jpeg"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+                """;
+
+        mockServer.expect(requestTo(containsString("https://commons.wikimedia.org/w/api.php")))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(wikiJson, MediaType.APPLICATION_JSON));
+
+        StockImageSearchResponse result = mediaService.searchStockImages("apple", 6);
+
+        assertThat(result.getProvider()).isEqualTo("wikimedia");
+        assertThat(result.getItems()).hasSize(1);
+        assertThat(result.getItems().get(0).getImageUrl()).contains("Red_Apple.jpg");
+        mockServer.verify();
+    }
+
+    @Test
     void searchStockImages_withoutApiKeys_returnsFallbackSuggestions() {
         MediaProperties props = new MediaProperties();
+        props.setWikimediaEnabled(false);
         RestClient.Builder builder = RestClient.builder();
         MediaService mediaService = new MediaService(props, localStorageService, flashcardRepository, builder.build());
 

@@ -35,6 +35,7 @@ public class SetDetailResponse {
     private Long clonedFromSetId;
     private Integer cardCount;
     private Integer viewCount;
+    private Long studiersToday;
     private Integer cloneCount;
     private BigDecimal avgRating;
     private Integer ratingCount;

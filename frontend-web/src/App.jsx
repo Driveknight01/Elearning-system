@@ -4,12 +4,30 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import UserProfilePage from './pages/UserProfilePage';
+import AchievementsPage from './pages/AchievementsPage';
 import SettingsPage from './pages/SettingsPage';
 import LandingExplorePage from './pages/LandingExplorePage';
 import LibraryPage from './pages/LibraryPage';
+import FolderDetailPage from './pages/FolderDetailPage';
+import StudyGroupsPage from './pages/StudyGroupsPage';
+import StudyGroupDetailPage from './pages/StudyGroupDetailPage';
 import SetEditorPage from './pages/SetEditorPage';
 import SetDetailPage from './pages/SetDetailPage';
 import FlashcardStudyPage from './pages/FlashcardStudyPage';
+import AdaptiveLearnPage from './pages/AdaptiveLearnPage';
+import WriteModePage from './pages/WriteModePage';
+import SpellModePage from './pages/SpellModePage';
+import TestPage from './pages/TestPage';
+import MatchGamePage from './pages/MatchGamePage';
+import BlastGamePage from './pages/BlastGamePage';
+import BlocksGamePage from './pages/BlocksGamePage';
+import GemsGamePage from './pages/GemsGamePage';
+import LiveGameSelectPage from './pages/LiveGameSelectPage';
+import LiveJoinPage from './pages/LiveJoinPage';
+import LiveLobbyPage from './pages/LiveLobbyPage';
+import StudyWithFriendsPage from './pages/StudyWithFriendsPage';
+import GamesHubPage from './pages/GamesHubPage';
+import ClassroomDetailPage from './pages/ClassroomDetailPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -46,10 +64,42 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/users/:username" element={<UserProfilePage />} />
+      <Route path="/achievements" element={<AchievementsPage />} />
       <Route path="/sets/share/:shareToken" element={<SetDetailPage />} />
       <Route path="/sets/share/:shareToken/flashcards" element={<FlashcardStudyPage />} />
+      <Route path="/sets/share/:shareToken/learn" element={<AdaptiveLearnPage />} />
+      <Route path="/sets/share/:shareToken/write" element={<WriteModePage />} />
+      <Route path="/sets/share/:shareToken/spell" element={<SpellModePage />} />
+      <Route path="/sets/share/:shareToken/test" element={<TestPage />} />
+      <Route path="/sets/share/:shareToken/match" element={<MatchGamePage />} />
+      <Route path="/sets/share/:shareToken/blast" element={<BlastGamePage />} />
+      <Route path="/sets/share/:shareToken/blocks" element={<BlocksGamePage />} />
+      <Route path="/sets/share/:shareToken/gems" element={<GemsGamePage />} />
+      <Route path="/sets/share/:shareToken/live" element={<LiveGameSelectPage />} />
+      <Route path="/sets/share/:shareToken/live/classic" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/live/blast" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/live/match" element={<LiveLobbyPage />} />
+      <Route path="/sets/share/:shareToken/study-friends" element={<StudyWithFriendsPage />} />
       <Route path="/sets/:id" element={<SetDetailPage />} />
       <Route path="/sets/:id/flashcards" element={<FlashcardStudyPage />} />
+      <Route path="/sets/:id/learn" element={<AdaptiveLearnPage />} />
+      <Route path="/sets/:id/write" element={<WriteModePage />} />
+      <Route path="/sets/:id/spell" element={<SpellModePage />} />
+      <Route path="/sets/:id/test" element={<TestPage />} />
+      <Route path="/sets/:id/match" element={<MatchGamePage />} />
+      <Route path="/sets/:id/blast" element={<BlastGamePage />} />
+      <Route path="/sets/:id/blocks" element={<BlocksGamePage />} />
+      <Route path="/sets/:id/gems" element={<GemsGamePage />} />
+      <Route path="/sets/:id/live" element={<LiveGameSelectPage />} />
+      <Route path="/sets/:id/live/classic" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/live/blast" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/live/match" element={<LiveLobbyPage />} />
+      <Route path="/sets/:id/study-friends" element={<StudyWithFriendsPage />} />
+      <Route path="/study-friends" element={<StudyWithFriendsPage />} />
+      <Route path="/games" element={<GamesHubPage />} />
+      <Route path="/live/join" element={<LiveJoinPage />} />
+      <Route path="/live/join/:pinCode" element={<LiveJoinPage />} />
+      <Route path="/live/room/:pinCode" element={<LiveLobbyPage />} />
 
       {/* Authenticated Learner / Teacher / Admin Routes */}
       <Route
@@ -66,6 +116,42 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
             <LibraryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/folders/:folderId"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <FolderDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups/join/:inviteCode"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/study-groups/:groupId"
+        element={
+          <ProtectedRoute allowedRoles={['USER', 'TEACHER', 'ADMIN']}>
+            <StudyGroupDetailPage />
           </ProtectedRoute>
         }
       />
@@ -89,6 +175,15 @@ function App() {
       />
 
       {/* Teacher + Admin Routes */}
+      <Route
+        path="/classes/:classId"
+        element={
+          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+            <ClassroomDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/teacher"
         element={

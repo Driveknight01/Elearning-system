@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
 } from 'lucide-react';
+import flashcardApi from '../../api/flashcardApi';
 
 const CONFETTI_PIECES = [
   { left: 6, color: '#4255FF', w: 9, h: 9, drift: 22, rot: 460, delay: 40, dur: 2900, round: false },
@@ -174,19 +175,46 @@ function FsrsLearnCircleSvg({ className = 'w-10 h-10' }) {
   );
 }
 
+function FsrsNextSetSvg({ className = 'w-10 h-10' }) {
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <rect width="40" height="40" rx="10" fill="#F1F3F8" />
+      <rect
+        x="18"
+        y="11.5"
+        width="10.5"
+        height="14.5"
+        rx="2.2"
+        transform="rotate(14 18 11.5)"
+        fill="#A5B4FC"
+      />
+      <rect
+        x="12"
+        y="13"
+        width="11"
+        height="15"
+        rx="2.2"
+        transform="rotate(-8 12 13)"
+        fill="#4255FF"
+      />
+    </svg>
+  );
+}
+
 function DktBrainSvg({ className = 'w-10 h-10' }) {
   return (
     <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#EEF2FF" />
-      <rect x="11" y="21" width="4" height="8" rx="1.5" fill="#FF9838" />
-      <rect x="18" y="16" width="4" height="13" rx="1.5" fill="#4255FF" />
-      <rect x="25" y="11" width="4" height="18" rx="1.5" fill="#18AE79" />
+      <rect width="40" height="40" rx="10" fill="#F1F3F8" />
+      <rect x="11.5" y="21.5" width="4" height="7.5" rx="1.4" fill="#8C95AD" />
+      <rect x="18" y="16.5" width="4" height="12.5" rx="1.4" fill="#586380" />
+      <rect x="24.5" y="11.5" width="4" height="17.5" rx="1.4" fill="#586380" />
     </svg>
   );
 }
 
 export default function FlashcardStudySummary({
   sortingMode,
+  currentSetId = null,
   setTitle = '',
   knowCount = 0,
   stillLearningCount = 0,
@@ -197,6 +225,8 @@ export default function FlashcardStudySummary({
   onRestart,
   onSwitchToFsrs,
   onSwitchToLearnQuestions,
+  onNavigateToSet,
+  onNotify,
   onOpenOptions,
   onUndoLast,
   canUndo = false,
@@ -209,12 +239,72 @@ export default function FlashcardStudySummary({
 
   // Trigger progress circle animation on enter: glides smoothly and slowly from orange-amber to teal-green
   const [ringAnimated, setRingAnimated] = React.useState(false);
+  const [reminderEnabled, setReminderEnabled] = React.useState(() => {
+    try {
+      return localStorage.getItem('smartflash_study_reminder_1800') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [nextLibrarySet, setNextLibrarySet] = React.useState(null);
 
   React.useEffect(() => {
     setRingAnimated(false);
     const timer = window.setTimeout(() => setRingAnimated(true), 120);
     return () => window.clearTimeout(timer);
   }, [sortingMode, knowCount, stillLearningCount, totalCards]);
+
+  // Fetch another set from user's library for the "Kế tiếp" panel in FSRS summary
+  React.useEffect(() => {
+    if (sortingMode !== 'fsrs') return undefined;
+    let cancelled = false;
+    const loadNextSet = async () => {
+      try {
+        const res = await flashcardApi.getMySets({ page: 0, size: 12 });
+        const list = res?.data?.content || res?.data || [];
+        const candidate = Array.isArray(list)
+          ? list.find((s) => String(s.id) !== String(currentSetId) && Number(s.cardCount || 0) > 0)
+          : null;
+        if (!cancelled && candidate) {
+          setNextLibrarySet(candidate);
+          return;
+        }
+        const recRes = await flashcardApi.getRecents({ page: 0, size: 10 });
+        const recList = recRes?.data?.content || recRes?.data || [];
+        const recCandidate = Array.isArray(recList)
+          ? recList.find((s) => String(s.id) !== String(currentSetId) && Number(s.cardCount || 0) > 0)
+          : null;
+        if (!cancelled) {
+          setNextLibrarySet(recCandidate || null);
+        }
+      } catch {
+        if (!cancelled) setNextLibrarySet(null);
+      }
+    };
+    loadNextSet();
+    return () => {
+      cancelled = true;
+    };
+  }, [sortingMode, currentSetId]);
+
+  const handleToggleStudyReminder = () => {
+    const next = !reminderEnabled;
+    setReminderEnabled(next);
+    try {
+      localStorage.setItem('smartflash_study_reminder_1800', next ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    if (typeof window !== 'undefined' && 'Notification' in window && next && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    onNotify?.(
+      next
+        ? 'Đã bật lời nhắc học hàng ngày vào 18:00.'
+        : 'Đã tắt lời nhắc học hàng ngày.',
+      'success'
+    );
+  };
 
   const ringSize = 104;
   const ringStroke = 10;
@@ -236,152 +326,174 @@ export default function FlashcardStudySummary({
       .sort((a, b) => a.prob - b.prob);
   }, [masterySummary, cards]);
 
-  // 1. SPACED REPETITION COMPLETION SCREEN (narrow centered layout matching Image 6)
+  // 1. SPACED REPETITION COMPLETION SCREEN (matching reference screenshot + Quizlet design language)
   if (sortingMode === 'fsrs') {
     const completedTotal = knowCount + stillLearningCount;
     return (
       <>
         <ConfettiCelebration />
-        <div className="w-full max-w-[540px] mx-auto px-4 pt-8 pb-36 min-h-[calc(100vh+12px)] animate-slide-next">
-        <div className="text-center">
-          <h1 className="text-2xl sm:text-[32px] leading-tight font-extrabold text-[#282E3E] dark:text-white tracking-tight">
-            Hoàn thành! Bạn đã học xong các thẻ hôm nay
-            {setTitle ? ` cho ${setTitle}` : ''}
-          </h1>
-          <p className="mt-2.5 text-sm font-semibold text-[#586380] dark:text-[#A8B1D1]">
-            Vào{' '}
-            <button
-              type="button"
-              onClick={onOpenOptions}
-              className="text-[#4255FF] dark:text-[#8E9BFF] hover:underline cursor-pointer"
-            >
-              Tùy chọn
-            </button>{' '}
-            để đặt giới hạn thẻ mỗi ngày
-          </p>
-        </div>
-
-        {/* Two large pastel stat cards side-by-side */}
-        <div className="mt-8 grid grid-cols-2 rounded-3xl overflow-hidden border border-[#EDEFF4] dark:border-[#2E3856] shadow-xs">
-          <div className="bg-[#FAF0FF] dark:bg-[#291B3A] px-6 py-7 text-center">
-            <div className="text-sm font-extrabold text-[#9333EA] dark:text-[#C084FC]">
-              Thẻ còn lại
-            </div>
-            <div className="mt-2 text-4xl sm:text-[44px] font-extrabold text-[#9333EA] dark:text-[#C084FC] tabular-nums">
-              0
-            </div>
+        <div className="w-full max-w-[548px] mx-auto px-4 pt-[52px] pb-36 min-h-[calc(100vh+12px)] animate-slide-next">
+          <div className="text-center">
+            <h1 className="font-hurme text-[26px] sm:text-[32px] leading-[1.24] font-bold text-[#282E3E] dark:text-white tracking-tight">
+              Chốt sổ! Bạn đã hoàn thành các thẻ hôm nay
+              {setTitle ? ` cho ${setTitle}` : ''}
+            </h1>
+            <p className="mt-2.5 text-[13.5px] font-medium text-[#586380] dark:text-[#A8B1D1]">
+              Truy cập{' '}
+              <button
+                type="button"
+                onClick={onOpenOptions}
+                className="font-semibold text-[#586380] hover:text-[#4255FF] dark:text-[#CBD5E1] dark:hover:text-[#8E9BFF] hover:underline transition cursor-pointer"
+              >
+                Tùy chọn
+              </button>{' '}
+              để đặt giới hạn thẻ ghi nhớ hàng ngày
+            </p>
           </div>
-          <div className="bg-[#E8FBF3] dark:bg-[#12332A] px-6 py-7 text-center border-l border-white/60 dark:border-[#2E3856]">
-            <div className="text-sm font-extrabold text-[#15803D] dark:text-[#3CCFAF]">
-              Đã hoàn thành
-            </div>
-            <div className="mt-2 text-4xl sm:text-[44px] font-extrabold text-[#15803D] dark:text-[#3CCFAF] tabular-nums">
-              {completedTotal}
-            </div>
-          </div>
-        </div>
 
-        {/* Stacked rounded suggestion cards matching uploaded screenshot */}
-        <div className="mt-7 space-y-3.5">
-          <div
-            onClick={onOpenOptions}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') onOpenOptions();
-            }}
-            className="w-full bg-white dark:bg-[#202140] hover:bg-[#FAFBFD] dark:hover:bg-[#26294D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_4px_16px_rgba(40,46,62,0.06)] px-5 py-4 flex items-center justify-between gap-4 transition cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <FsrsReminderSvg className="w-10 h-10 shrink-0" />
-              <div>
-                <div className="text-[15px] font-extrabold text-[#282E3E] dark:text-white">
-                  Nhận nhắc nhở ôn tập
-                </div>
-                <div className="text-xs text-[#586380] dark:text-[#A8B1D1] mt-0.5">
-                  Lịch ôn FSRS-4.5 đã cập nhật · Nhớ tốt: {knowCount} thẻ · Cần ôn sớm: {stillLearningCount} thẻ
-                </div>
+          {/* Two large pastel stat cards side-by-side */}
+          <div className="mt-8 grid grid-cols-2 gap-[4px] rounded-[24px] overflow-hidden">
+            <div className="bg-[#FAF0FF] dark:bg-[#291B3A] px-6 py-8 text-center">
+              <div className="text-[14px] font-bold text-[#9333EA] dark:text-[#C084FC]">
+                Còn lại
+              </div>
+              <div className="mt-2.5 text-[40px] sm:text-[46px] leading-none font-extrabold text-[#9333EA] dark:text-[#C084FC] tabular-nums">
+                0
               </div>
             </div>
-            <span className="w-12 h-9 rounded-full bg-[#4255FF] hover:bg-[#3446E1] text-white flex items-center justify-center shrink-0 transition">
-              <ArrowRight className="w-4 h-4" />
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onSwitchToLearnQuestions}
-            className="w-full text-left bg-white dark:bg-[#202140] hover:bg-[#FAFBFD] dark:hover:bg-[#26294D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_4px_16px_rgba(40,46,62,0.06)] px-5 py-4 flex items-center justify-between gap-4 transition cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <FsrsLearnCircleSvg className="w-10 h-10 shrink-0" />
-              <div className="text-[15px] font-extrabold text-[#282E3E] dark:text-white">
-                Thực hành với câu hỏi
+            <div className="bg-[#E8FBF3] dark:bg-[#12332A] px-6 py-8 text-center">
+              <div className="text-[14px] font-bold text-[#15803D] dark:text-[#3CCFAF]">
+                Hoàn thành
+              </div>
+              <div className="mt-2.5 text-[40px] sm:text-[46px] leading-none font-extrabold text-[#15803D] dark:text-[#3CCFAF] tabular-nums">
+                {completedTotal}
               </div>
             </div>
-            <span className="w-12 h-9 rounded-full bg-[#EEF1FB] dark:bg-[#2E3856] text-[#4255FF] dark:text-[#8E9BFF] flex items-center justify-center shrink-0">
-              <ArrowRight className="w-4 h-4" />
-            </span>
-          </button>
+          </div>
 
-          <div className="pt-1 text-center">
+          {/* Stacked elevated suggestion cards (+6px from stat cards -> mt-[38px], -3px between cards -> space-y-[13px]) */}
+          <div className="mt-[38px] space-y-[13px]">
+            {/* Panel 1: Study Reminder (inner hover gray + inner focus #94A1FF border matching screenshots) */}
+            <div className="w-full bg-white dark:bg-[#202140] rounded-[20px] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_4px_20px_rgba(40,46,62,0.06)] p-2.5">
+              <button
+                type="button"
+                onClick={handleToggleStudyReminder}
+                className="w-full text-left rounded-[12px] px-3.5 py-2.5 border-2 border-transparent hover:bg-[#F6F7FB] dark:hover:bg-[#282C52] focus:border-[#94A1FF] focus:outline-none flex items-center justify-between gap-4 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <FsrsReminderSvg className="w-10 h-10 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-[#282E3E] dark:text-white leading-snug">
+                      {reminderEnabled ? 'Đã bật lời nhắc học' : 'Nhận lời nhắc học'}
+                    </div>
+                    <div className="text-[12px] font-bold text-[#586380] dark:text-[#A8B1D1] mt-0.5">
+                      Nhận lời nhắc vào 18:00.
+                    </div>
+                  </div>
+                </div>
+                <span className="w-[56px] h-[38px] rounded-full bg-[#4255FF] hover:bg-[#3446E1] text-white flex items-center justify-center shrink-0 transition">
+                  <ArrowRight className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </span>
+              </button>
+            </div>
+
+            {/* Panel 2: Next suggested set from library (fallback to Learn mode if no other set) */}
+            <div className="w-full bg-white dark:bg-[#202140] rounded-[20px] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_4px_20px_rgba(40,46,62,0.06)] p-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (nextLibrarySet && onNavigateToSet) {
+                    onNavigateToSet(nextLibrarySet.id);
+                  } else {
+                    onSwitchToLearnQuestions?.();
+                  }
+                }}
+                className="w-full text-left rounded-[12px] px-3.5 py-2.5 border-2 border-transparent hover:bg-[#F6F7FB] dark:hover:bg-[#282C52] focus:border-[#94A1FF] focus:outline-none flex items-center justify-between gap-4 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  {nextLibrarySet ? (
+                    <FsrsNextSetSvg className="w-10 h-10 shrink-0" />
+                  ) : (
+                    <FsrsLearnCircleSvg className="w-10 h-10 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-normal text-[#939BB4] dark:text-[#7E89B0] leading-tight">
+                      Kế tiếp
+                    </div>
+                    <div className="text-[14px] font-bold text-[#282E3E] dark:text-white leading-snug mt-0.5 truncate">
+                      {nextLibrarySet ? nextLibrarySet.title : 'Thực hành với câu hỏi'}
+                    </div>
+                    {nextLibrarySet && (
+                      <div className="text-[12px] font-bold text-[#586380] dark:text-[#A8B1D1] mt-0.5">
+                        {Number(nextLibrarySet.cardCount || 0)} thẻ mới
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="w-[56px] h-[38px] rounded-full bg-[#EEF1FB] hover:bg-[#E2E6F7] dark:bg-[#2E3856] text-[#4255FF] dark:text-[#8E9BFF] flex items-center justify-center shrink-0 transition">
+                  <ArrowRight className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Full-height DKT Mastery Progress Chart (matched text sizes & gray icon) */}
+          {dktCardRows.length > 0 && (
+            <div className="mt-5 rounded-[20px] border border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] px-6 py-5 shadow-[0_4px_20px_rgba(40,46,62,0.06)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#F1F3F8] dark:border-[#2E3856]">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <DktBrainSvg className="w-10 h-10 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-[14px] font-bold text-[#282E3E] dark:text-white leading-snug">
+                      Tiến độ nắm vững kiến thức
+                    </h3>
+                    <p className="text-[12px] font-bold text-[#586380] dark:text-[#A8B1D1] mt-0.5">
+                      Mức độ ghi nhớ từng thẻ · Thẻ chưa vững xếp lên đầu
+                    </p>
+                  </div>
+                </div>
+                <span className="px-3.5 py-1.5 rounded-full text-[12px] font-bold bg-[#F6F7FB] dark:bg-[#2E3856] text-[#282E3E] dark:text-white tabular-nums shrink-0">
+                  Trung bình {Math.round((masterySummary.overallMastery || 0) * 100)}%
+                </span>
+              </div>
+
+              <div className="mt-4 space-y-3.5">
+                {dktCardRows.map((row) => {
+                  const pct = Math.round(row.prob * 100);
+                  const barColor =
+                    pct >= 75 ? 'bg-[#18AE79]' : pct >= 60 ? 'bg-[#4255FF]' : 'bg-[#FF9838]';
+                  return (
+                    <div key={row.cardId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-3 text-[13px]">
+                        <span className="font-semibold text-[#282E3E] dark:text-white truncate">
+                          {row.term}
+                        </span>
+                        <span className="text-[12px] font-bold text-[#586380] dark:text-[#A8B1D1] tabular-nums shrink-0">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="h-[7px] w-full rounded-full bg-[#F1F3F8] dark:bg-[#2E3856] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 text-center">
             <button
               type="button"
               onClick={onRestart}
-              className="text-xs font-bold text-[#586380] hover:text-[#4255FF] dark:text-[#A8B1D1] dark:hover:text-[#8E9BFF] hover:underline transition cursor-pointer"
+              className="text-[13px] font-bold text-[#586380] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:text-white transition cursor-pointer"
             >
               Ôn tập lại từ đầu ({setTitle || 'bộ thẻ này'})
             </button>
           </div>
-        </div>
-
-        {/* Full-height DKT Mastery Progress Chart (scrolls smoothly with the summary pane, no inner box scrollbar) */}
-        {dktCardRows.length > 0 && (
-          <div className="mt-7 rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] p-5 shadow-[0_4px_16px_rgba(40,46,62,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
-                <DktBrainSvg className="w-10 h-10 shrink-0" />
-                <div>
-                  <h3 className="text-sm font-extrabold text-[#282E3E] dark:text-white">
-                    Biểu đồ tiến độ nắm vững kiến thức (DKT Mastery)
-                  </h3>
-                  <p className="text-xs text-[#586380] dark:text-[#A8B1D1] mt-0.5">
-                    Mô hình {masterySummary.dktModelVersion} · Thẻ yếu (&lt; 60%) xếp lên đầu
-                  </p>
-                </div>
-              </div>
-              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#ECEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-[#8E9BFF]">
-                Trung bình: {Math.round((masterySummary.overallMastery || 0) * 100)}%
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {dktCardRows.map((row) => {
-                const pct = Math.round(row.prob * 100);
-                const barColor =
-                  pct >= 75 ? 'bg-[#18AE79]' : pct >= 60 ? 'bg-[#4255FF]' : 'bg-[#FF7828]';
-                return (
-                  <div key={row.cardId} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#282E3E] dark:text-white truncate max-w-[75%]">
-                        {row.term}
-                      </span>
-                      <span className="font-mono font-bold text-[#586380] dark:text-[#A8B1D1] tabular-nums">
-                        {pct}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-[#EDEFF4] dark:bg-[#2E3856] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
         </div>
       </>
     );

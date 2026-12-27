@@ -686,7 +686,7 @@ export default function LandingExplorePage() {
                   {filteredClasses.map((g) => (
                     <Link
                       key={g.id}
-                      to={isAuthenticated ? '/library?tab=groups' : '/login'}
+                      to={isAuthenticated ? '/study-groups' : '/login'}
                       className={`${QUIZLET_CARD_CLASS} flex flex-col justify-between min-h-[154px] gap-6`}
                     >
                       <div className="flex items-start justify-between gap-3">

@@ -4,6 +4,7 @@ import gameBlocksImg from '../assets/home/game-blocks.jpg';
 import gameMatchImg from '../assets/home/game-match.jpg';
 import createFlashcardsImg from '../assets/home/create-flashcards.png';
 import upNextFlashcardsImg from '../assets/home/up-next-flashcards.jpg';
+import upNextLearnImg from '../assets/home/up-next-learn.jpg';
 
 export const HOME_BANNERS = {
   jumpBackIn: jumpBackInImg,
@@ -12,6 +13,7 @@ export const HOME_BANNERS = {
   gameMatch: gameMatchImg,
   createFlashcards: createFlashcardsImg,
   upNextFlashcards: upNextFlashcardsImg,
+  upNextLearn: upNextLearnImg,
 };
 
 export const JUMP_BACK_IN_ITEMS = [

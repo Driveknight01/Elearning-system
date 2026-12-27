@@ -26,11 +26,17 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 
 /**
  * Service handling flashcard image uploads, free stock illustration search (Pixabay / Unsplash / fallback),
@@ -39,6 +45,18 @@ import java.util.concurrent.ThreadLocalRandom;
 @Slf4j
 @Service
 public class MediaService {
+
+    private static final Pattern VIETNAMESE_CHAR_PATTERN = Pattern.compile(
+            "[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+                    + "ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]"
+    );
+
+    private static final Pattern NON_ASCII_PATTERN = Pattern.compile("[^\\x00-\\x7F]");
+    private static final Pattern JAPANESE_PATTERN = Pattern.compile("[\\u3040-\\u30FF]");
+    private static final Pattern KOREAN_PATTERN = Pattern.compile("[\\uAC00-\\uD7AF]");
+    private static final Pattern CJK_PATTERN = Pattern.compile("[\\u4E00-\\u9FFF]");
+
+    private final Map<String, String> queryTranslationCache = new ConcurrentHashMap<>();
 
     private final MediaProperties mediaProperties;
     private final LocalStorageService localStorageService;
@@ -108,26 +126,45 @@ public class MediaService {
         if (isConfiguredKey(mediaProperties.getPixabayApiKey())) {
             try {
                 List<StockImageItemDto> items = fetchFromPixabay(trimmedQuery, clampedCount);
-                return StockImageSearchResponse.builder()
-                        .query(trimmedQuery)
-                        .provider("pixabay")
-                        .items(items)
-                        .build();
+                if (!items.isEmpty()) {
+                    return StockImageSearchResponse.builder()
+                            .query(trimmedQuery)
+                            .provider("pixabay")
+                            .items(items)
+                            .build();
+                }
             } catch (RestClientException ex) {
-                log.warn("Pixabay search failed for '{}', trying fallback: {}", trimmedQuery, ex.getMessage());
+                log.warn("Pixabay search failed for '{}', trying next provider: {}", trimmedQuery, ex.getMessage());
             }
         }
 
         if (isConfiguredKey(mediaProperties.getUnsplashAccessKey())) {
             try {
                 List<StockImageItemDto> items = fetchFromUnsplash(trimmedQuery, clampedCount);
-                return StockImageSearchResponse.builder()
-                        .query(trimmedQuery)
-                        .provider("unsplash")
-                        .items(items)
-                        .build();
+                if (!items.isEmpty()) {
+                    return StockImageSearchResponse.builder()
+                            .query(trimmedQuery)
+                            .provider("unsplash")
+                            .items(items)
+                            .build();
+                }
             } catch (RestClientException ex) {
-                log.warn("Unsplash search failed for '{}', trying fallback: {}", trimmedQuery, ex.getMessage());
+                log.warn("Unsplash search failed for '{}', trying next provider: {}", trimmedQuery, ex.getMessage());
+            }
+        }
+
+        if (mediaProperties.isWikimediaEnabled()) {
+            try {
+                List<StockImageItemDto> items = fetchFromWikimedia(trimmedQuery, clampedCount);
+                if (!items.isEmpty()) {
+                    return StockImageSearchResponse.builder()
+                            .query(trimmedQuery)
+                            .provider("wikimedia")
+                            .items(items)
+                            .build();
+                }
+            } catch (RestClientException ex) {
+                log.warn("Wikimedia search failed for '{}', trying fallback: {}", trimmedQuery, ex.getMessage());
             }
         }
 
@@ -203,13 +240,19 @@ public class MediaService {
     }
 
     private List<StockImageItemDto> fetchFromPixabay(String query, int perPage) {
-        String uri = UriComponentsBuilder.fromHttpUrl("https://pixabay.com/api/")
+        String safeQuery = query.length() > 100 ? query.substring(0, 100).trim() : query;
+        String lang = VIETNAMESE_CHAR_PATTERN.matcher(safeQuery).find() ? "vi" : "en";
+
+        URI uri = UriComponentsBuilder.fromHttpUrl("https://pixabay.com/api/")
                 .queryParam("key", mediaProperties.getPixabayApiKey().trim())
-                .queryParam("q", query)
+                .queryParam("q", safeQuery)
+                .queryParam("lang", lang)
                 .queryParam("image_type", "all")
                 .queryParam("safesearch", "true")
-                .queryParam("per_page", perPage)
-                .toUriString();
+                .queryParam("per_page", Math.max(perPage, 3))
+                .encode(StandardCharsets.UTF_8)
+                .build()
+                .toUri();
 
         JsonNode root = restClient.get().uri(uri).retrieve().body(JsonNode.class);
         List<StockImageItemDto> items = new ArrayList<>();
@@ -230,14 +273,20 @@ public class MediaService {
     }
 
     private List<StockImageItemDto> fetchFromUnsplash(String query, int perPage) {
-        String uri = UriComponentsBuilder.fromHttpUrl("https://api.unsplash.com/search/photos")
-                .queryParam("query", query)
+        String searchQuery = normalizeQueryToEnglish(query);
+        String safeQuery = searchQuery.length() > 100 ? searchQuery.substring(0, 100).trim() : searchQuery;
+        URI uri = UriComponentsBuilder.fromHttpUrl("https://api.unsplash.com/search/photos")
+                .queryParam("query", safeQuery)
                 .queryParam("per_page", perPage)
-                .toUriString();
+                .queryParam("content_filter", "high")
+                .encode(StandardCharsets.UTF_8)
+                .build()
+                .toUri();
 
         JsonNode root = restClient.get()
                 .uri(uri)
                 .header("Authorization", "Client-ID " + mediaProperties.getUnsplashAccessKey().trim())
+                .header("Accept-Version", "v1")
                 .retrieve()
                 .body(JsonNode.class);
 
@@ -254,6 +303,75 @@ public class MediaService {
                         .attribution("Unsplash / " + res.path("user").path("name").asText("Photographer"))
                         .build());
             }
+        }
+        return items;
+    }
+
+    private List<StockImageItemDto> fetchFromWikimedia(String query, int perPage) {
+        String safeQuery = query.length() > 100 ? query.substring(0, 100).trim() : query;
+        String searchExpr = safeQuery + " filetype:bitmap|drawing";
+        int limit = Math.min(Math.max(perPage, 4), 24);
+
+        URI uri = UriComponentsBuilder.fromHttpUrl("https://commons.wikimedia.org/w/api.php")
+                .queryParam("action", "query")
+                .queryParam("generator", "search")
+                .queryParam("gsrsearch", searchExpr)
+                .queryParam("gsrnamespace", 6)
+                .queryParam("gsrlimit", limit)
+                .queryParam("prop", "imageinfo")
+                .queryParam("iiprop", "url|size|mime")
+                .queryParam("iiurlwidth", 640)
+                .queryParam("format", "json")
+                .encode(StandardCharsets.UTF_8)
+                .build()
+                .toUri();
+
+        JsonNode root = restClient.get()
+                .uri(uri)
+                .header("User-Agent", "SmartFlashElearning/1.0 (https://localhost; contact@smartflash.local)")
+                .retrieve()
+                .body(JsonNode.class);
+
+        List<Map.Entry<Integer, StockImageItemDto>> ranked = new ArrayList<>();
+        JsonNode pages = root != null ? root.path("query").path("pages") : null;
+        if (pages != null && pages.isObject()) {
+            Iterator<JsonNode> it = pages.elements();
+            while (it.hasNext()) {
+                JsonNode page = it.next();
+                JsonNode infoArr = page.path("imageinfo");
+                if (!infoArr.isArray() || infoArr.isEmpty()) {
+                    continue;
+                }
+                JsonNode info = infoArr.get(0);
+                String mime = info.path("mime").asText("");
+                if (!mime.startsWith("image/")) {
+                    continue;
+                }
+                String thumbUrl = info.path("thumburl").asText("");
+                String origUrl = info.path("url").asText("");
+                String chosenUrl = StringUtils.hasText(thumbUrl) ? thumbUrl : origUrl;
+                if (!StringUtils.hasText(chosenUrl)) {
+                    continue;
+                }
+                String rawTitle = page.path("title").asText("");
+                String cleanTitle = rawTitle.replaceFirst("^File:", "").replaceFirst("\\.[^.]+$", "").replace('_', ' ');
+
+                StockImageItemDto dto = StockImageItemDto.builder()
+                        .id("wiki-" + page.path("pageid").asText())
+                        .previewUrl(chosenUrl)
+                        .imageUrl(chosenUrl)
+                        .width(info.path("thumbwidth").asInt(info.path("width").asInt(0)))
+                        .height(info.path("thumbheight").asInt(info.path("height").asInt(0)))
+                        .provider("wikimedia")
+                        .attribution("Wikimedia Commons / " + cleanTitle)
+                        .build();
+                ranked.add(Map.entry(page.path("index").asInt(999), dto));
+            }
+        }
+        ranked.sort(Comparator.comparingInt(Map.Entry::getKey));
+        List<StockImageItemDto> items = new ArrayList<>(ranked.size());
+        for (Map.Entry<Integer, StockImageItemDto> entry : ranked) {
+            items.add(entry.getValue());
         }
         return items;
     }
@@ -284,6 +402,57 @@ public class MediaService {
                     .build());
         }
         return items;
+    }
+
+    private String normalizeQueryToEnglish(String rawQuery) {
+        if (!StringUtils.hasText(rawQuery)) {
+            return "";
+        }
+        String trimmed = rawQuery.trim();
+        if (!NON_ASCII_PATTERN.matcher(trimmed).find()) {
+            return trimmed;
+        }
+        String cacheKey = trimmed.toLowerCase();
+        String cached = queryTranslationCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        String sourceLang;
+        if (VIETNAMESE_CHAR_PATTERN.matcher(trimmed).find()) {
+            sourceLang = "vi";
+        } else if (JAPANESE_PATTERN.matcher(trimmed).find()) {
+            sourceLang = "ja";
+        } else if (KOREAN_PATTERN.matcher(trimmed).find()) {
+            sourceLang = "ko";
+        } else if (CJK_PATTERN.matcher(trimmed).find()) {
+            sourceLang = "zh";
+        } else {
+            sourceLang = "autodetect";
+        }
+
+        try {
+            URI uri = UriComponentsBuilder.fromHttpUrl("https://api.mymemory.translated.net/get")
+                    .queryParam("q", trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed)
+                    .queryParam("langpair", sourceLang + "|en")
+                    .encode(StandardCharsets.UTF_8)
+                    .build()
+                    .toUri();
+
+            JsonNode root = restClient.get().uri(uri).retrieve().body(JsonNode.class);
+            String translated = root != null ? root.path("responseData").path("translatedText").asText("") : "";
+            if (StringUtils.hasText(translated) && !translated.toUpperCase().startsWith("MYMEMORY WARNING")) {
+                String cleaned = translated.trim();
+                if (queryTranslationCache.size() > 500) {
+                    queryTranslationCache.clear();
+                }
+                queryTranslationCache.put(cacheKey, cleaned);
+                return cleaned;
+            }
+        } catch (Exception ex) {
+            log.debug("Query translation skipped for '{}': {}", trimmed, ex.getMessage());
+        }
+        return trimmed;
     }
 
     private boolean isConfiguredKey(String key) {

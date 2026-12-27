@@ -1,5 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BrainCircuit, Check, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
+import { playCorrectSound, playIncorrectSound } from '../../utils/soundEffects';
+
+function LearnModeBadgeIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M14 5.5a8.5 8.5 0 0 1 8.5 8.5"
+        stroke="#73E5FF"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeDasharray="2.5 3.2"
+      />
+      <path
+        d="M22.5 14a8.5 8.5 0 1 1-8.5-8.5"
+        stroke="#4255FF"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <circle cx="14" cy="5.5" r="2.4" fill="#4255FF" />
+      <circle cx="21.5" cy="18.2" r="2.1" fill="#4255FF" />
+      <circle cx="7.4" cy="19.5" r="1.8" fill="#73E5FF" />
+    </svg>
+  );
+}
 
 /**
  * Interactive Quizlet-style "Câu hỏi mẫu cho học phần này" widget (matches reference Image 1).
@@ -64,19 +88,30 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
   const handleSelectOption = (opt) => {
     if (showResult) return;
     setSelectedOption(opt);
+    if (opt === activeQuestion?.correctTerm) {
+      playCorrectSound();
+    } else {
+      playIncorrectSound();
+    }
+  };
+
+  const handleRevealSkip = () => {
+    if (showResult) return;
+    setRevealed(true);
+    playIncorrectSound();
   };
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-[20px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+    <section className="space-y-[19px]">
+      <h2 className="font-hurme text-[20px] font-bold tracking-normal text-[#282E3E] dark:text-white">
         Câu hỏi mẫu cho học phần này
       </h2>
 
       <div className="bg-white dark:bg-[#202140] rounded-2xl border border-[#EDEFF4]/80 dark:border-[#2E3856] shadow-[0_4px_20px_rgba(40,46,62,0.06)] overflow-hidden">
-        {/* Soft Top Bar */}
-        <div className="px-6 py-4 bg-[#F6F7FB] dark:bg-[#1A1C3A] grid grid-cols-3 items-center">
-          <div className="flex items-center gap-2 text-[15px] font-bold text-[#282E3E] dark:text-white">
-            <BrainCircuit className="w-5 h-5 text-[#4255FF] dark:text-[#8E9BFF]" />
+        {/* Soft Top Bar (+3px vertical height -> min-h-[68px], larger Learn icon, pill hover on Study with Learn) */}
+        <div className="min-h-[68px] px-6 py-[16px] bg-[#F6F7FB] dark:bg-[#1A1C3A] grid grid-cols-3 items-center">
+          <div className="flex items-center gap-2.5 text-[15px] font-bold text-[#282E3E] dark:text-white">
+            <LearnModeBadgeIcon className="w-[31px] h-[31px] shrink-0" />
             <span>Học</span>
           </div>
 
@@ -88,52 +123,54 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
             <button
               type="button"
               onClick={onOpenLearnMode}
-              className="text-sm font-bold text-[#586380] dark:text-[#A8B1D1] hover:text-[#4255FF] dark:hover:text-[#8E9BFF] transition"
+              className="px-4 py-2 -mr-2 rounded-full bg-transparent hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] text-sm font-bold text-[#586380] dark:text-[#A8B1D1] transition-colors"
             >
               Dùng chế độ Học
             </button>
           </div>
         </div>
 
-        {/* Question Body (taller vertical spacing + +1 text size step) */}
-        <div className="px-6 sm:px-8 py-8 sm:py-9 space-y-11">
+        {/* Question Body (options shifted down +4px, "Bạn không biết?" shifted down +2px & 1 size smaller) */}
+        <div className="px-6 sm:px-8 pt-[35px] sm:pt-[39px] pb-[33px] sm:pb-[37px]">
           <p className="text-[19px] font-normal text-[#282E3E] dark:text-white leading-relaxed">
             {activeQuestion.prompt}
           </p>
 
-          <div className="space-y-4">
-            {!showResult ? (
-              <p className="text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
-                Chọn đáp án đúng
-              </p>
-            ) : isUserCorrect ? (
-              <p className="text-base font-extrabold text-[#10B981]">
-                Tuyệt vời! Chính xác!
-              </p>
-            ) : (
-              <p className="text-base font-extrabold text-[#D97706]">
-                Đừng lo, bạn vẫn đang học mà!
-              </p>
-            )}
+          <div className="mt-[66px]">
+            <p
+              className={`text-sm font-bold ${
+                showResult
+                  ? isUserCorrect
+                    ? 'text-[#0B6E4F] dark:text-[#18C57B]'
+                    : 'text-[#B45309] dark:text-amber-400'
+                  : 'text-[#586380] dark:text-[#A8B1D1]'
+              }`}
+            >
+              {showResult
+                ? isUserCorrect
+                  ? 'Tuyệt vời!'
+                  : 'Đừng lo, bạn vẫn đang học mà!'
+                : 'Chọn đáp án đúng'}
+            </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="mt-[33px] grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {activeQuestion.options.map((opt, idx) => {
                 const isSelected = selectedOption === opt;
                 const isCorrectOpt = opt === activeQuestion.correctTerm;
 
                 let btnClass =
-                  'bg-white dark:bg-[#171936] border-2 border-[#EDEFF4] dark:border-[#2E3856] hover:border-[#939BB4] dark:hover:border-[#586380] text-[#586380] dark:text-[#A8B1D1] hover:text-[#282E3E] dark:hover:text-white';
+                  'bg-white dark:bg-[#131432] border-2 border-[#E2E6F0] dark:border-[#2E3856] hover:bg-[#F6F7FB] hover:border-[#C5CCD9] dark:hover:bg-[#2E3856]/60 text-[#282E3E] dark:text-[#E2E8F0]';
                 if (showResult) {
                   if (isCorrectOpt) {
                     btnClass = isUserCorrect
-                      ? 'bg-white dark:bg-[#171936] border-2 border-[#10B981] text-[#282E3E] dark:text-white'
-                      : 'bg-white dark:bg-[#171936] border-2 border-dashed border-[#10B981] text-[#282E3E] dark:text-white';
+                      ? 'bg-white dark:bg-emerald-950/20 border-2 border-[#18AE79] text-[#282E3E] dark:text-white'
+                      : 'bg-white dark:bg-emerald-950/20 border-2 border-dashed border-[#18AE79] cursor-pointer hover:bg-emerald-50/40 text-[#282E3E] dark:text-white';
                   } else if (isSelected && !isCorrectOpt) {
                     btnClass =
-                      'bg-white dark:bg-[#171936] border-2 border-[#F59E0B] text-[#282E3E] dark:text-white';
+                      'bg-white dark:bg-amber-950/20 border-2 border-[#F59E0B]/70 text-[#282E3E] dark:text-white';
                   } else {
                     btnClass =
-                      'bg-white dark:bg-[#171936] border-2 border-[#EDEFF4] dark:border-[#2E3856] text-[#939BB4] opacity-55';
+                      'bg-white dark:bg-[#171936] border-2 border-[#EDEFF4] dark:border-[#2E3856] text-[#939BB4] opacity-45';
                   }
                 }
 
@@ -141,19 +178,28 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
                   <button
                     key={`${activeQuestion.id}-${idx}-${opt}`}
                     type="button"
-                    onClick={() => handleSelectOption(opt)}
-                    className={`min-h-[58px] px-4 py-3.5 rounded-lg text-left flex items-center gap-3 transition ${btnClass}`}
+                    disabled={showResult && !(!isUserCorrect && isCorrectOpt)}
+                    onClick={() => {
+                      if (showResult && !isUserCorrect && isCorrectOpt) {
+                        handleNextQuestion();
+                      } else {
+                        handleSelectOption(opt);
+                      }
+                    }}
+                    className={`min-h-[58px] px-4 py-3.5 rounded-lg text-left flex items-center gap-3.5 transition ${btnClass}`}
                   >
                     {showResult && isCorrectOpt ? (
-                      <Check className="w-5 h-5 text-[#10B981] stroke-[2.5] shrink-0" />
+                      <Check className="w-5 h-5 text-[#18AE79] shrink-0" strokeWidth={2.6} />
                     ) : showResult && isSelected && !isCorrectOpt ? (
-                      <X className="w-5 h-5 text-[#D97706] stroke-[2.5] shrink-0" />
+                      <X className="w-5 h-5 text-[#D9531E] shrink-0" strokeWidth={2.6} />
                     ) : (
-                      <span className="w-6 h-6 rounded-full bg-[#F6F7FB] dark:bg-[#2E3856] text-xs font-bold text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center shrink-0">
+                      <span className="w-7 h-7 rounded-full bg-[#EDEFF4] dark:bg-[#2E3856] text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
                     )}
-                    <span className="text-[15px] font-semibold truncate">{opt}</span>
+                    <span className="text-[15.5px] font-normal tracking-[-0.01em] truncate">
+                      {opt}
+                    </span>
                   </button>
                 );
               })}
@@ -162,17 +208,17 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
 
           {/* Bottom Bar */}
           {!showResult ? (
-            <div className="flex items-center justify-center pt-2">
+            <div className="mt-[34px] flex items-center justify-center pt-2">
               <button
                 type="button"
-                onClick={() => setRevealed(true)}
-                className="text-sm font-bold text-[#4255FF] dark:text-[#8E9BFF] hover:underline"
+                onClick={handleRevealSkip}
+                className="text-[13px] font-bold text-[#4255FF] dark:text-[#8E9BFF] hover:underline"
               >
                 Bạn không biết?
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-4 pt-2">
+            <div className="mt-[34px] flex items-center justify-between gap-4 pt-2">
               <span className="text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
                 Nhấn phím bất kỳ để tiếp tục
               </span>

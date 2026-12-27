@@ -17,21 +17,21 @@ export default function AuthSplitLayout({ mode = 'login', children }) {
       <div className="hidden lg:block lg:w-1/2 lg:h-screen relative overflow-hidden bg-[#1F1D1B] select-none shrink-0">
         <img
           src={authBannerImg}
-          alt="SmartFlash Study Banner"
+          alt="ELearnX Study Banner"
           className="w-full h-full object-cover object-center"
         />
         <Link
           to="/"
-          aria-label="ELearner Trang chủ"
+          aria-label="ELearnX Trang chủ"
           className="absolute top-6 left-6 z-10 inline-flex items-center gap-2.5 bg-white/95 backdrop-blur-sm px-3.5 py-2 rounded-xl shadow-lg hover:scale-105 transition-transform"
         >
           <img
             src={smartflashLogo}
-            alt="ELearner"
+            alt="ELearnX"
             className="w-7 h-7 object-contain"
           />
           <span className="text-[19px] leading-none font-semibold tracking-[-0.01em] text-[#282E3E]">
-            ELearner
+            ELearnX
           </span>
         </Link>
       </div>
@@ -43,11 +43,11 @@ export default function AuthSplitLayout({ mode = 'login', children }) {
           <Link to="/" className="lg:hidden inline-flex items-center gap-2.5">
             <img
               src={smartflashLogo}
-              alt="ELearner"
+              alt="ELearnX"
               className="w-7 h-7 object-contain"
             />
             <span className="text-[20px] leading-none font-semibold tracking-[-0.01em] text-[#282E3E]">
-              ELearner
+              ELearnX
             </span>
           </Link>
 

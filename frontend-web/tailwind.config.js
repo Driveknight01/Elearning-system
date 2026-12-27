@@ -31,6 +31,8 @@ export default {
       },
       fontFamily: {
         sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        chat: ['"Hurme Geometric Sans 2"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        hurme: ['"Hurme Geometric Sans 2"', '"HurmeGeometricSans2"', '"Be Vietnam Pro"', '"Plus Jakarta Sans"', 'sans-serif'],
       },
     },
   },

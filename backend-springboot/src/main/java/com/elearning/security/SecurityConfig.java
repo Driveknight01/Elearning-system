@@ -53,14 +53,15 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Authentication & Public Guest Endpoints
                         .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
-                        .requestMatchers("/api/v1/assigned-activities/join/**", "/api/v1/guest-activities/**").permitAll()
+                        .requestMatchers("/api/v1/assigned-activities/join/**", "/api/v1/guest-activities/**", "/api/v1/friends-activities/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/flashcard-sets/my",
                                 "/api/v1/flashcard-sets/saved",
                                 "/api/v1/flashcard-sets/recents",
                                 "/api/v1/flashcard-sets/*/interaction",
                                 "/api/v1/flashcard-sets/*/starred-cards",
-                                "/api/v1/folders/my"
+                                "/api/v1/folders/my",
+                                "/api/v1/games/live-rooms/history"
                         ).authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/flashcard-sets/**",
@@ -68,7 +69,15 @@ public class SecurityConfig {
                                 "/api/v1/categories/**",
                                 "/api/v1/users/search",
                                 "/api/v1/users/profile/**",
-                                "/api/v1/games/leaderboard/**"
+                                "/api/v1/games/leaderboard/**",
+                                "/api/v1/games/live-rooms/*",
+                                "/api/v1/games/live-rooms/*/current-question",
+                                "/api/v1/assessments/generate-test"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/games/live-rooms/*/join",
+                                "/api/v1/games/live-rooms/*/select-team",
+                                "/api/v1/games/live-rooms/*/submit"
                         ).permitAll()
                         // WebSocket STOMP handshake, static uploads, Swagger & health checks
                         .requestMatchers("/ws/**", "/uploads/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
