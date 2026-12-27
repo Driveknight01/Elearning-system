@@ -176,3 +176,70 @@ export function SidebarLiveIcon({ className = 'w-6 h-6' }) {
     </svg>
   );
 }
+
+export function SidebarAssignActivityIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.05"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.75" />
+      <path d="M12 7.5V12l3.1 3.1" />
+    </svg>
+  );
+}
+
+export function TeacherCreateContentIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.05"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Rounded document outline open at top-right */}
+      <path d="M11.75 4.25H6.5a2.25 2.25 0 0 0-2.25 2.25v11A2.25 2.25 0 0 0 6.5 19.75h11a2.25 2.25 0 0 0 2.25-2.25v-5.25" />
+      {/* Two content lines inside */}
+      <path d="M8.25 10.75h3.25" />
+      <path d="M8.25 14.75h7.25" />
+      {/* 4-point sparkle / plus star at top-right */}
+      <path
+        d="M17.25 2.75l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
+export function SidebarClassUsersIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.95"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Front person */}
+      <circle cx="9.25" cy="8.25" r="3.25" />
+      <path d="M3.5 18.5c0-2.6 2.5-4.25 5.75-4.25s5.75 1.65 5.75 4.25a.75.75 0 0 1-.75.75H4.25a.75.75 0 0 1-.75-.75Z" />
+      {/* Back person silhouette on right */}
+      <path d="M15.2 5.4a3.1 3.1 0 0 1 0 5.7" />
+      <path d="M17.1 14.35c2.1.35 3.65 1.75 3.65 4.15a.75.75 0 0 1-.75.75h-1.85" />
+    </svg>
+  );
+}

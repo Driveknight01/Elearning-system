@@ -216,15 +216,16 @@ export default function CardEditorRow({
       setImagePreview({
         open: false,
         expanded: false,
+        src: '',
         fromTransform: 'translate3d(0, 0, 0) scale(0.2)',
       });
     }, 220);
   }, []);
 
-  const openImagePreview = () => {
+  const openImagePreview = (src, imgEl = thumbImgRef.current) => {
+    if (!src) return;
     if (previewCloseTimerRef.current) clearTimeout(previewCloseTimerRef.current);
     let fromTransform = 'translate3d(0, 0, 0) scale(0.2)';
-    const imgEl = thumbImgRef.current;
     if (imgEl && typeof window !== 'undefined') {
       const rect = imgEl.getBoundingClientRect();
       const vw = window.innerWidth;
@@ -235,7 +236,7 @@ export default function CardEditorRow({
       const scale = Math.max(0.1, Math.min(0.35, rect.width / targetWidth));
       fromTransform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${scale.toFixed(3)})`;
     }
-    setImagePreview({ open: true, expanded: false, fromTransform });
+    setImagePreview({ open: true, expanded: false, src, fromTransform });
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         setImagePreview((prev) => (prev.open ? { ...prev, expanded: true } : prev));
@@ -271,6 +272,20 @@ export default function CardEditorRow({
     : 'Nhập định nghĩa';
 
   const activeImageSide = card.imageSide === 'term' ? 'term' : 'definition';
+  const resolvedTermImg = card.termImageUrl || (activeImageSide === 'term' ? card.imageUrl : '') || '';
+  const resolvedDefImg = card.defImageUrl || (activeImageSide === 'definition' ? card.imageUrl : '') || '';
+
+  const setSideImageUrl = (targetSide, url) => {
+    if (targetSide === 'term') {
+      onChange(index, 'termImageUrl', url);
+      onChange(index, 'imageUrl', url || resolvedDefImg);
+      onChange(index, 'imageSide', url ? 'term' : 'definition');
+    } else {
+      onChange(index, 'defImageUrl', url);
+      onChange(index, 'imageUrl', url || resolvedTermImg);
+      onChange(index, 'imageSide', url ? 'definition' : (resolvedTermImg ? 'term' : 'definition'));
+    }
+  };
 
   // Fetch multilingual suggestions from Backend (prefix completion OR opposite-side definition/translation)
   useEffect(() => {
@@ -834,8 +849,7 @@ export default function CardEditorRow({
     try {
       const res = await mediaApi.uploadCardImage(file);
       if (res?.data?.url) {
-        onChange(index, 'imageUrl', res.data.url);
-        onChange(index, 'imageSide', targetSide);
+        setSideImageUrl(targetSide, res.data.url);
       }
     } catch {
       // Ignore failed drop upload silently
@@ -882,19 +896,19 @@ export default function CardEditorRow({
   };
 
   const renderImageSlot = (side) => {
-    const hasImageOnThisSide = Boolean(card.imageUrl) && activeImageSide === side;
+    const sideImgUrl = side === 'term' ? resolvedTermImg : resolvedDefImg;
+    const hasImageOnThisSide = Boolean(sideImgUrl);
     const isPickerOpenHere = imagePickerSide === side;
 
     if (hasImageOnThisSide) {
       return (
         <div className="relative w-24 md:w-[82px] h-[62px] rounded-lg overflow-hidden bg-white dark:bg-[#171836] shrink-0">
           <img
-            ref={thumbImgRef}
-            src={card.imageUrl}
+            src={sideImgUrl}
             alt={card.term || `Ảnh thẻ ${index + 1}`}
             onClick={(e) => {
               e.stopPropagation();
-              openImagePreview();
+              openImagePreview(sideImgUrl, e.currentTarget);
             }}
             className="w-full h-full object-cover cursor-zoom-in"
           />
@@ -902,7 +916,7 @@ export default function CardEditorRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onChange(index, 'imageUrl', '');
+              setSideImageUrl(side, '');
             }}
             title="Xóa ảnh"
             aria-label="Xóa ảnh thẻ"
@@ -1788,8 +1802,7 @@ export default function CardEditorRow({
             side={imagePickerSide}
             card={card}
             onSelectImage={(url, chosenSide) => {
-              onChange(index, 'imageUrl', url);
-              onChange(index, 'imageSide', chosenSide);
+              setSideImageUrl(chosenSide, url);
             }}
             onClose={() => setImagePickerSide(null)}
           />
@@ -1830,7 +1843,7 @@ export default function CardEditorRow({
       </div>
       {/* Fullscreen Lightbox Preview zooming smoothly out of the small thumbnail */}
       {imagePreview.open &&
-        card.imageUrl &&
+        (imagePreview.src || card.imageUrl) &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -1841,7 +1854,7 @@ export default function CardEditorRow({
             }`}
           >
             <img
-              src={card.imageUrl}
+              src={imagePreview.src || card.imageUrl}
               alt={card.term || `Ảnh thẻ ${index + 1}`}
               onClick={closeImagePreview}
               style={{

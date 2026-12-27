@@ -9,6 +9,7 @@ import {
   SquigglyShockwaveSvg,
 } from '../games/BlastSpaceAssets';
 import liveGameApi from '../../api/liveGameApi';
+import { isPlaceholderCardText, parseCardMedia } from '../../utils/cardMediaHelper';
 import {
   playBlastCountdownTickSound,
   playBlastHitSound,
@@ -287,9 +288,24 @@ export default function BlastLiveGameView({
       };
     };
 
+    const isPromptDef = room?.promptSide === 'DEFINITION';
+    const optImages = Array.isArray(currentQuestion?.optionImageUrls)
+      ? currentQuestion.optionImageUrls
+      : [];
     const nextAsteroids = opts.map((text, idx) => {
+      const rawImg = optImages[idx] || '';
+      const media = rawImg
+        ? parseCardMedia({
+            term: isPromptDef ? text : '_',
+            definition: isPromptDef ? '_' : text,
+            imageUrl: rawImg,
+          })
+        : null;
+      const asteroidImageUrl = isPromptDef
+        ? media?.termImageUrl || null
+        : media?.defImageUrl || null;
       if (survivors[idx]) {
-        return survivors[idx];
+        return { ...survivors[idx], imageUrl: asteroidImageUrl };
       }
       const spot = canPreserveSurvivors
         ? pickOpenSpot(idx)
@@ -309,6 +325,7 @@ export default function BlastLiveGameView({
         spawnKey: `r${roundNum}-${idx}`,
         isFreshSpawn: canPreserveSurvivors,
         text,
+        imageUrl: asteroidImageUrl,
         x: spot.x,
         y: spot.y,
         vx: Math.cos(angle) * speed,
@@ -336,10 +353,10 @@ export default function BlastLiveGameView({
       const rect = arenaRef.current?.getBoundingClientRect();
       const W = rect?.width || 1100;
       const H = rect?.height || 540;
-      const astRadiusPx = W < 640 ? 64 : 74;
-      const minDistPx = astRadiusPx * 2.02;
-      const padXPct = Math.max(11, ((astRadiusPx + 10) / W) * 100);
-      const padYPct = Math.max(15, ((astRadiusPx + 10) / H) * 100);
+      const astRadiusPx = W < 640 ? 57 : 67;
+      const minDistPx = astRadiusPx * 2;
+      const padXPct = (astRadiusPx / W) * 100;
+      const padYPct = ((astRadiusPx + 4) / H) * 100;
 
       if (list.length > 0 && !introText) {
         // 1. Integrate positions & wall bounces
@@ -365,7 +382,7 @@ export default function BlastLiveGameView({
             if (distPx > 0.01 && distPx < minDistPx) {
               const nx = dxPx / distPx;
               const ny = dyPx / distPx;
-              const overlapPx = (minDistPx - distPx) * 0.52;
+              const overlapPx = (minDistPx - distPx) * 0.5;
 
               a.x -= ((nx * overlapPx) / W) * 100;
               a.y -= ((ny * overlapPx) / H) * 100;
@@ -387,8 +404,9 @@ export default function BlastLiveGameView({
           }
         }
 
-        // 3. Keep asteroids bouncing cleanly off the 4 corner spaceship zones
-        const shipExclusionPx = astRadiusPx + 58;
+        // 3. Keep asteroids bouncing cleanly off the 4 corner spaceship zones (matching BlastGamePage tightness)
+        const shipR = W < 640 ? 38 : 44;
+        const shipExclusionPx = astRadiusPx + shipR - 2;
         for (let i = 0; i < list.length; i += 1) {
           const a = list[i];
           for (let c = 0; c < CORNER_SLOTS.length; c += 1) {
@@ -793,9 +811,40 @@ export default function BlastLiveGameView({
       <main className="flex-1 bg-[radial-gradient(ellipse_at_20%_25%,rgba(67,56,202,0.34),transparent_52%),radial-gradient(ellipse_at_82%_75%,rgba(124,58,237,0.28),transparent_55%),radial-gradient(ellipse_at_50%_50%,rgba(15,23,66,0.92),#05061B)] text-white flex flex-col relative select-none overflow-hidden">
         {/* Prompt Band + 6px Left-to-Right Countdown Bar (turns bright red at <= 5s) */}
         <div className="relative bg-transparent px-6 sm:px-10 py-4 text-center z-20 shrink-0">
-          <h2 className="text-[22px] sm:text-[28px] font-bold text-white tracking-tight drop-shadow-[0_0_14px_rgba(255,255,255,0.45)] min-h-[36px] line-clamp-2">
-            {introText ? '' : currentQuestion?.prompt || 'Đang tải câu hỏi...'}
-          </h2>
+          {!introText && (() => {
+            const isPromptDef = room?.promptSide === 'DEFINITION';
+            const rawPrompt = currentQuestion?.prompt || '';
+            const promptMedia = currentQuestion?.imageUrl
+              ? parseCardMedia({
+                  term: isPromptDef ? '_' : rawPrompt,
+                  definition: isPromptDef ? rawPrompt : '_',
+                  imageUrl: currentQuestion.imageUrl,
+                })
+              : null;
+            const promptImg = isPromptDef
+              ? promptMedia?.defImageUrl || null
+              : promptMedia?.termImageUrl || null;
+            const showPromptText = promptImg ? !isPlaceholderCardText(rawPrompt) : true;
+            return (
+              <div className="flex items-center justify-center gap-4 min-h-[36px]">
+                {showPromptText && (
+                  <h2 className="text-[22px] sm:text-[28px] font-bold text-white tracking-tight drop-shadow-[0_0_14px_rgba(255,255,255,0.45)] line-clamp-2">
+                    {rawPrompt || 'Đang tải câu hỏi...'}
+                  </h2>
+                )}
+                {promptImg && (
+                  <img
+                    src={promptImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="w-[92px] h-[64px] rounded-[10px] object-cover border-2 border-white/25 shadow-[0_6px_16px_rgba(10,8,45,0.5)] shrink-0 select-none"
+                  />
+                )}
+              </div>
+            );
+          })()}
+          {introText && <div className="min-h-[36px]" />}
           <div className="absolute bottom-0 inset-x-0 h-[6px] bg-white/15">
             <div
               className={`h-full transition-all duration-100 ease-linear ${
@@ -910,9 +959,48 @@ export default function BlastLiveGameView({
                     }`}
                   >
                     <AsteroidSvg status={status} uid={`live-${stableKey}`} />
-                    <span className="relative z-10 px-4 text-center text-[14px] sm:text-[15px] font-bold text-white leading-snug line-clamp-4 drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]">
-                      {a.text}
-                    </span>
+                    {(() => {
+                      const showAstText = Boolean(
+                        a.text && a.text.trim() && (!a.imageUrl || !isPlaceholderCardText(a.text))
+                      );
+                      return (
+                        <>
+                          {a.imageUrl && (
+                            <div
+                              className="pointer-events-none absolute inset-[11.5%] rounded-full overflow-hidden z-[5] shadow-[0_7px_16px_rgba(8,6,36,0.72),0_2px_5px_rgba(8,6,36,0.55),0_0_0_2.5px_rgba(255,255,255,0.42)]"
+                            >
+                              <img
+                                src={a.imageUrl}
+                                alt=""
+                                decoding="async"
+                                draggable={false}
+                                className={`w-full h-full object-cover select-none ${
+                                  showAstText ? 'opacity-55' : 'opacity-100'
+                                }`}
+                              />
+                              {showAstText && (
+                                <div className="absolute inset-0 bg-[#16124A]/45" />
+                              )}
+                              {/* Convex 3D dome sheen & bevel rim overlay */}
+                              <div
+                                className="absolute inset-0 rounded-full"
+                                style={{
+                                  background:
+                                    'radial-gradient(circle at 32% 24%, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.10) 34%, rgba(255,255,255,0) 60%, rgba(12,10,48,0.42) 100%)',
+                                  boxShadow:
+                                    'inset 0 2.5px 5px rgba(255,255,255,0.48), inset 0 -6px 12px rgba(10,8,45,0.46)',
+                                }}
+                              />
+                            </div>
+                          )}
+                          {showAstText && (
+                            <span className="relative z-10 px-4 text-center text-[14px] sm:text-[15px] font-bold text-white leading-snug line-clamp-4 drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]">
+                              {a.text}
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
                   </button>
                 </div>
               );

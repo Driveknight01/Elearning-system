@@ -224,7 +224,7 @@ export default function LoginPage() {
             <p className="text-center text-[13px] font-medium text-[#586380] leading-relaxed pt-1">
               Bằng cách nhấn Đăng nhập, bạn đồng ý với{' '}
               <span className="font-bold text-[#282E3E]">Điều khoản dịch vụ</span> và{' '}
-              <span className="font-bold text-[#282E3E]">Chính sách bảo mật</span> của SmartFlash.
+              <span className="font-bold text-[#282E3E]">Chính sách bảo mật</span> của ELearnX.
             </p>
 
             <button

@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import UserProfilePage from './pages/UserProfilePage';
+import AchievementsPage from './pages/AchievementsPage';
 import SettingsPage from './pages/SettingsPage';
 import LandingExplorePage from './pages/LandingExplorePage';
 import LibraryPage from './pages/LibraryPage';
@@ -26,6 +27,7 @@ import LiveJoinPage from './pages/LiveJoinPage';
 import LiveLobbyPage from './pages/LiveLobbyPage';
 import StudyWithFriendsPage from './pages/StudyWithFriendsPage';
 import GamesHubPage from './pages/GamesHubPage';
+import ClassroomDetailPage from './pages/ClassroomDetailPage';
 import ProtectedRoute from './routes/ProtectedRoute';
 import MainLayout from './components/layout/MainLayout';
 import { useAuthStore } from './store/useAuthStore';
@@ -62,6 +64,7 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/users/:username" element={<UserProfilePage />} />
+      <Route path="/achievements" element={<AchievementsPage />} />
       <Route path="/sets/share/:shareToken" element={<SetDetailPage />} />
       <Route path="/sets/share/:shareToken/flashcards" element={<FlashcardStudyPage />} />
       <Route path="/sets/share/:shareToken/learn" element={<AdaptiveLearnPage />} />
@@ -172,6 +175,15 @@ function App() {
       />
 
       {/* Teacher + Admin Routes */}
+      <Route
+        path="/classes/:classId"
+        element={
+          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+            <ClassroomDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/teacher"
         element={

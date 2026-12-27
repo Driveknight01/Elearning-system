@@ -102,16 +102,16 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
   };
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-[20px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+    <section className="space-y-[19px]">
+      <h2 className="font-hurme text-[20px] font-bold tracking-normal text-[#282E3E] dark:text-white">
         Câu hỏi mẫu cho học phần này
       </h2>
 
       <div className="bg-white dark:bg-[#202140] rounded-2xl border border-[#EDEFF4]/80 dark:border-[#2E3856] shadow-[0_4px_20px_rgba(40,46,62,0.06)] overflow-hidden">
-        {/* Soft Top Bar (+2px vertical height, larger w-7 h-7 Learn icon) */}
-        <div className="px-6 pt-[19px] pb-[18px] bg-[#F6F7FB] dark:bg-[#1A1C3A] grid grid-cols-3 items-center">
+        {/* Soft Top Bar (+3px vertical height -> min-h-[68px], larger Learn icon, pill hover on Study with Learn) */}
+        <div className="min-h-[68px] px-6 py-[16px] bg-[#F6F7FB] dark:bg-[#1A1C3A] grid grid-cols-3 items-center">
           <div className="flex items-center gap-2.5 text-[15px] font-bold text-[#282E3E] dark:text-white">
-            <LearnModeBadgeIcon className="w-7 h-7 shrink-0" />
+            <LearnModeBadgeIcon className="w-[31px] h-[31px] shrink-0" />
             <span>Học</span>
           </div>
 
@@ -123,7 +123,7 @@ export default function SampleQuestionWidget({ cards = [], onOpenLearnMode }) {
             <button
               type="button"
               onClick={onOpenLearnMode}
-              className="text-sm font-bold text-[#586380] dark:text-[#A8B1D1] hover:text-[#4255FF] dark:hover:text-[#8E9BFF] transition"
+              className="px-4 py-2 -mr-2 rounded-full bg-transparent hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] text-sm font-bold text-[#586380] dark:text-[#A8B1D1] transition-colors"
             >
               Dùng chế độ Học
             </button>

@@ -20,6 +20,8 @@ import {
   Share,
 } from 'lucide-react';
 import MainLayout from '../components/layout/MainLayout';
+import AiChatDrawer from '../components/chatbot/AiChatDrawer';
+import EmindFloatingButton from '../components/chatbot/EmindFloatingButton';
 import PageFooterBar from '../components/common/PageFooterBar';
 import { SidebarFlashcardsIcon } from '../components/layout/SidebarIcons';
 import FolderModal from '../components/library/FolderModal';
@@ -47,10 +49,11 @@ import {
   getParticipantIdentity,
   isCurrentUserCompletedInActivity,
 } from '../utils/studyFriendsSession';
-import { MOCK_LIBRARY_SETS } from '../data/libraryExploreMockData';
 import emptyActivityImg from '../assets/library/empty-activity.png';
+import teacherEmptyActivityImg from '../assets/library/teacher-empty-activity.png';
 import emptyGroupImg from '../assets/study-groups/empty-study-group.png';
 import emptyFolderImg from '../assets/library/empty-folder.png';
+import { SidebarAssignActivityIcon } from '../components/layout/SidebarIcons';
 
 function ActivityFriendsIcon({ className = 'w-9 h-9' }) {
   return (
@@ -335,6 +338,14 @@ const PILL_TABS = [
   { id: 'tests', label: 'Bài kiểm tra thử' },
 ];
 
+const TEACHER_PILL_TABS = [
+  { id: 'activity', label: 'Hoạt động' },
+  { id: 'groups', label: 'Lớp học' },
+  { id: 'sets', label: 'Thẻ ghi nhớ' },
+  { id: 'tests', label: 'Bài kiểm tra thử' },
+  { id: 'folders', label: 'Thư mục' },
+];
+
 const SET_SCOPE_OPTIONS = [
   { id: 'mine', label: 'Do bạn tạo' },
   { id: 'all', label: 'Tất cả' },
@@ -374,10 +385,13 @@ export default function LibraryPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const userIdKey = user?.id || 'guest';
+  const isTeacher = user?.role === 'TEACHER';
+  const visiblePillTabs = isTeacher ? TEACHER_PILL_TABS : PILL_TABS;
+  const defaultTabId = isTeacher ? 'activity' : 'sets';
 
-  const rawTab = searchParams.get('tab') || 'sets';
+  const rawTab = searchParams.get('tab') || defaultTabId;
   const normalizedTab = rawTab === 'my' ? 'sets' : rawTab === 'saved' ? 'activity' : rawTab;
-  const activeTab = PILL_TABS.some((t) => t.id === normalizedTab) ? normalizedTab : 'sets';
+  const activeTab = visiblePillTabs.some((t) => t.id === normalizedTab) ? normalizedTab : defaultTabId;
 
   const [setScope, setSetScope] = useState('all'); // 'mine' | 'all' | 'studied'
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
@@ -410,6 +424,7 @@ export default function LibraryPage() {
 
   const [copiedCode, setCopiedCode] = useState('');
   const [previewEmptySets, setPreviewEmptySets] = useState(false);
+  const [aiHelperOpen, setAiHelperOpen] = useState(false);
   const scopeMenuRef = useRef(null);
   const folderMenuRef = useRef(null);
 
@@ -425,7 +440,7 @@ export default function LibraryPage() {
 
   const setActiveTab = (tabId) => {
     const next = new URLSearchParams(searchParams);
-    if (tabId === 'sets') {
+    if (tabId === defaultTabId) {
       next.delete('tab');
     } else {
       next.set('tab', tabId);
@@ -569,26 +584,6 @@ export default function LibraryPage() {
       savedSets.forEach((item) => pushRow(item.set));
     }
 
-    // Fallback to mock sets only when DB has no sets AND no local drafts
-    if (
-      rows.length === 0 &&
-      mySets.length === 0 &&
-      savedSets.length === 0 &&
-      recentSets.length === 0 &&
-      drafts.length === 0
-    ) {
-      MOCK_LIBRARY_SETS.forEach((m) => {
-        if (setScope === 'mine' && !m.isMineMock) return;
-        rows.push({
-          set: m,
-          isMine: Boolean(m.isMineMock),
-          isSaved: false,
-          isMock: true,
-          lastAccessedAt: '2026-11-30T10:00:00Z',
-        });
-      });
-    }
-
     const q = searchFilter.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter(
@@ -596,7 +591,7 @@ export default function LibraryPage() {
         set.title?.toLowerCase().includes(q) ||
         set.owner?.username?.toLowerCase().includes(q)
     );
-  }, [mySets, savedSets, recentSets, drafts.length, setScope, searchFilter, user?.id]);
+  }, [mySets, savedSets, recentSets, setScope, searchFilter, user?.id]);
 
   const handleCopySetLink = async (set) => {
     setOpenMenuKey(null);
@@ -683,7 +678,7 @@ export default function LibraryPage() {
 
           {/* Pill Tabs */}
           <div className="mt-[59px] flex flex-wrap items-center gap-2.5">
-            {PILL_TABS.map((tab) => {
+            {visiblePillTabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <button
@@ -995,13 +990,17 @@ export default function LibraryPage() {
                     {/* Activity Banner */}
                     <div className="rounded-2xl bg-[#F6F7FB] dark:bg-[#202140] px-6 py-4 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5">
-                        <ActivityFriendsIcon className="w-9 h-9 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
+                        {isTeacher ? (
+                          <SidebarAssignActivityIcon className="w-7 h-7 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
+                        ) : (
+                          <ActivityFriendsIcon className="w-9 h-9 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
+                        )}
                         <span className="text-[15px] font-bold text-[#586380] dark:text-[#A8B1D1]">
                           Học với bạn bè để xem tiến độ học tập được chia sẻ
                         </span>
                       </div>
                       <Link
-                        to="/study-friends"
+                        to={isTeacher ? '/teacher?action=assign' : '/study-friends'}
                         className="px-6 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-bold transition shrink-0"
                       >
                         Bắt đầu hoạt động
@@ -1009,23 +1008,46 @@ export default function LibraryPage() {
                     </div>
 
                     {isActivityEmpty ? (
-                      <div className="pt-[72px] pb-20 px-4 flex flex-col items-center text-center">
-                        <img
-                          src={emptyActivityImg}
-                          alt="Học với bạn bè để xem tiến độ học được chia sẻ"
-                          decoding="sync"
-                          className="w-[265px] sm:w-[295px] h-auto object-contain mb-5 select-none"
-                        />
-                        <h2 className="text-[20px] sm:text-[22px] font-extrabold text-[#586380] dark:text-white tracking-tight max-w-[360px] leading-snug">
-                          Học với bạn bè để xem tiến độ học được chia sẻ
-                        </h2>
-                        <Link
-                          to="/study-friends"
-                          className="mt-6 px-6 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-bold transition shadow-xs"
-                        >
-                          Bắt đầu một hoạt động
-                        </Link>
-                      </div>
+                      isTeacher ? (
+                        <div className="pt-[64px] pb-20 px-4 flex flex-col items-center text-center font-hurme">
+                          <img
+                            src={teacherEmptyActivityImg}
+                            alt="Giao hoạt động để duy trì tương tác với học sinh"
+                            decoding="sync"
+                            className="w-[216px] h-auto object-contain select-none"
+                          />
+                          <h2 className="mt-[15px] text-[24px] font-bold leading-[32px] text-[#586380] dark:text-white max-w-[326px] text-center">
+                            Giao hoạt động để duy trì tương tác với học sinh
+                          </h2>
+                          <p className="mt-[4px] text-[16px] font-normal leading-[24px] text-[#586380] dark:text-[#A8B1D1] max-w-[326px] text-center">
+                            Theo dõi việc hoàn thành và cấp quyền truy cập miễn phí cho các hoạt động bạn giao mà không cần mở tài khoản ELearnX.
+                          </p>
+                          <Link
+                            to="/teacher?action=assign"
+                            className="mt-[24px] px-7 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-bold transition shadow-xs"
+                          >
+                            Bắt đầu
+                          </Link>
+                        </div>
+                      ) : (
+                        <div className="pt-[72px] pb-20 px-4 flex flex-col items-center text-center">
+                          <img
+                            src={emptyActivityImg}
+                            alt="Học với bạn bè để xem tiến độ học được chia sẻ"
+                            decoding="sync"
+                            className="w-[265px] sm:w-[295px] h-auto object-contain mb-5 select-none"
+                          />
+                          <h2 className="text-[20px] sm:text-[22px] font-extrabold text-[#586380] dark:text-white tracking-tight max-w-[360px] leading-snug">
+                            Học với bạn bè để xem tiến độ học được chia sẻ
+                          </h2>
+                          <Link
+                            to="/study-friends"
+                            className="mt-6 px-6 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-bold transition shadow-xs"
+                          >
+                            Bắt đầu một hoạt động
+                          </Link>
+                        </div>
+                      )
                     ) : (
                       <div className="mt-6 space-y-[10px]">
                         {friendsActivities.map((item) => {
@@ -1491,6 +1513,21 @@ export default function LibraryPage() {
         deleting={deletingFolder}
         onCancel={() => setFolderToDelete(null)}
         onConfirm={confirmDeleteFolder}
+      />
+
+      {/* Floating "Hỏi EMind" AI Helper Button on Sets tab */}
+      {activeTab === 'sets' && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40">
+          <EmindFloatingButton onClick={() => setAiHelperOpen(true)} />
+        </div>
+      )}
+
+      <AiChatDrawer
+        open={aiHelperOpen}
+        onClose={() => {
+          setAiHelperOpen(false);
+          loadAllLibraryData();
+        }}
       />
 
       {/* Dark Bottom-Right Toast */}

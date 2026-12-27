@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import LiveBarsIcon from '../components/live/LiveBarsIcon';
@@ -19,17 +19,24 @@ export default function LiveJoinPage() {
   const [loading, setLoading] = useState(false);
 
   const savedSession = useMemo(() => loadLiveSession(), []);
+  const joiningRef = useRef(false);
+  const autoVerifiedPinRef = useRef(null);
 
   const performJoin = useCallback(
     async (cleanPin, displayName, existingParticipantId = null) => {
+      if (joiningRef.current) return;
+      joiningRef.current = true;
       setErrorMsg('');
       setStep('connecting');
 
       try {
+        const reuseId =
+          existingParticipantId ||
+          (savedSession?.pinCode === cleanPin ? savedSession.participantId : null);
         const [res] = await Promise.all([
           liveGameApi.joinRoom(cleanPin, {
             nickname: displayName,
-            participantId: existingParticipantId || undefined,
+            participantId: reuseId || undefined,
           }),
           new Promise((resolve) => setTimeout(resolve, 2000)),
         ]);
@@ -56,12 +63,13 @@ export default function LiveJoinPage() {
           },
         });
       } catch (err) {
+        joiningRef.current = false;
         const serverMsg = err?.response?.data?.message;
         setErrorMsg(serverMsg || 'Không thể kết nối vào phòng chơi. Vui lòng thử lại.');
         setStep(isAuthenticated ? 'code' : 'nickname');
       }
     },
-    [isAuthenticated, navigate]
+    [isAuthenticated, navigate, savedSession]
   );
 
   const verifyPinCode = useCallback(
@@ -108,11 +116,12 @@ export default function LiveJoinPage() {
     [isAuthenticated, user, performJoin]
   );
 
-  // If user opened an invite link /live/join/:pinCode directly, auto-verify the PIN
+  // If user opened an invite link /live/join/:pinCode directly, auto-verify the PIN exactly once
   useEffect(() => {
     if (!urlPinCode) return;
     const cleaned = String(urlPinCode).replace(/[^0-9]/g, '').slice(0, 6);
-    if (cleaned.length === 6) {
+    if (cleaned.length === 6 && autoVerifiedPinRef.current !== cleaned) {
+      autoVerifiedPinRef.current = cleaned;
       setPinInput(cleaned);
       verifyPinCode(cleaned);
     }
@@ -311,11 +320,11 @@ export default function LiveJoinPage() {
             <div className="flex items-center justify-center gap-3.5">
               <img
                 src={smartflashLogo}
-                alt="ELearner"
+                alt="ELearnX"
                 className="live-boot-logo w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0"
               />
               <div className="flex items-center">
-                {'ELearner'.split('').map((ch, idx) => (
+                {'ELearnX'.split('').map((ch, idx) => (
                   <span
                     key={idx}
                     style={{ animationDelay: `${0.25 + idx * 0.1}s` }}

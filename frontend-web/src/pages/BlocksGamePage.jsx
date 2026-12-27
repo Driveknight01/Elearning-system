@@ -21,6 +21,7 @@ import gamesApi from '../api/gamesApi';
 import blocksStepPlaceArt from '../assets/blocks-step-place.png';
 import blocksStepPiecesArt from '../assets/blocks-step-pieces.jpg';
 import blocksStepScoreArt from '../assets/blocks-step-score.jpg';
+import iconOptionsGear from '../assets/modes/icon-options-gear.jpg';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
 import {
   StudyFriendsHeaderButton,
@@ -29,12 +30,15 @@ import {
   useStudyFriends,
 } from '../components/study/StudyFriendsOverlay';
 import { useAuthStore } from '../store/useAuthStore';
+import { parseCardMedia } from '../utils/cardMediaHelper';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import {
-  playBlastHitSound,
-  playBlastLevelUpSound,
-  playCorrectSound,
-  playIncorrectSound,
+  playBlocksCorrectSound,
+  playBlocksLineClearSound,
+  playBlocksNoMoreMovesSound,
+  playBlocksPickupSound,
+  playBlocksPlaceSound,
+  playBlocksWrongSound,
   playMatchVictorySound,
   unlockAudio,
 } from '../utils/soundEffects';
@@ -201,6 +205,44 @@ function generateThreePieces(grid) {
   return pieces;
 }
 
+function BlocksTrophyIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M7.25 4.25h9.5v5.1a4.75 4.75 0 0 1-9.5 0v-5.1Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.25 6.2H5.2a1.7 1.7 0 0 0-1.7 1.7v.6c0 1.9 1.55 3.45 3.45 3.45h.8"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.75 6.2h2.05a1.7 1.7 0 0 1 1.7 1.7v.6c0 1.9-1.55 3.45-3.45 3.45h-.8"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 14.1v5.35M7.5 19.75h9"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function BlocksLogoSvg({ className = 'w-14 h-14' }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
@@ -223,13 +265,15 @@ function ToggleSwitch({ checked, onChange }) {
       role="switch"
       aria-checked={checked}
       onClick={onChange}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-        checked ? 'bg-[#4255FF]' : 'bg-[#939BB4]/55 dark:bg-[#2E3856]'
+      className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+        checked ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
       }`}
     >
       <span
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+          checked
+            ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+            : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
         }`}
       />
     </button>
@@ -498,6 +542,120 @@ export default function BlocksGamePage() {
     return queryToken ? `${base}?token=${encodeURIComponent(queryToken)}` : base;
   }, [shareToken, setDetail?.id, id, queryToken]);
 
+  const storageKey = useMemo(() => {
+    const key = setDetail?.id || shareToken || id;
+    return key ? `smartflash_blocks_progress_${key}` : null;
+  }, [setDetail?.id, shareToken, id]);
+
+  const [hasSavedProgress, setHasSavedProgress] = useState(false);
+  const saveDbTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const checkSaved = async () => {
+      if (!storageKey || friends.isFriendsMode) {
+        if (active) setHasSavedProgress(false);
+        return;
+      }
+      // Prefer DB progress when authenticated
+      if (isAuthenticated && setDetail?.id) {
+        try {
+          const res = await gamesApi.getProgress(setDetail.id, 'BLOCKS');
+          const saved = res?.data?.state;
+          if (
+            active &&
+            saved &&
+            Array.isArray(saved.grid) &&
+            saved.grid.length === GRID_SIZE &&
+            Array.isArray(saved.pieces)
+          ) {
+            try {
+              window.localStorage.setItem(storageKey, JSON.stringify(saved));
+            } catch {
+              // ignore
+            }
+            setHasSavedProgress(true);
+            return;
+          }
+          if (active && res && res.data === null) {
+            try {
+              window.localStorage.removeItem(storageKey);
+            } catch {
+              // ignore
+            }
+            setHasSavedProgress(false);
+            return;
+          }
+        } catch {
+          // fallback to localStorage below
+        }
+      }
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (!raw) {
+          if (active) setHasSavedProgress(false);
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        const valid =
+          parsed &&
+          Array.isArray(parsed.grid) &&
+          parsed.grid.length === GRID_SIZE &&
+          Array.isArray(parsed.pieces);
+        if (active) setHasSavedProgress(Boolean(valid));
+      } catch {
+        if (active) setHasSavedProgress(false);
+      }
+    };
+    checkSaved();
+    return () => {
+      active = false;
+    };
+  }, [storageKey, friends.isFriendsMode, isAuthenticated, setDetail?.id]);
+
+  // Auto-save active game state to PostgreSQL (when authenticated) + localStorage fallback
+  useEffect(() => {
+    if (!storageKey || friends.isFriendsMode || phase !== 'playing') return undefined;
+    const payload = {
+      grid,
+      pieces,
+      score: scoreRef.current,
+      bestScore: Math.max(bestScore, scoreRef.current),
+      linesCleared,
+      mistakesCount: mistakesCountRef.current,
+      wrongCardIds: wrongCardIdsRef.current,
+      knownCardIds: knownCardIdsRef.current,
+      options,
+      savedAt: Date.now(),
+    };
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(payload));
+      setHasSavedProgress(true);
+    } catch {
+      // ignore storage quota errors
+    }
+
+    if (isAuthenticated && setDetail?.id) {
+      if (saveDbTimeoutRef.current) {
+        window.clearTimeout(saveDbTimeoutRef.current);
+      }
+      saveDbTimeoutRef.current = window.setTimeout(() => {
+        gamesApi
+          .saveProgress({
+            setId: setDetail.id,
+            gameType: 'BLOCKS',
+            state: payload,
+          })
+          .catch(() => {});
+      }, 350);
+    }
+    return () => {
+      if (saveDbTimeoutRef.current) {
+        window.clearTimeout(saveDbTimeoutRef.current);
+      }
+    };
+  }, [storageKey, friends.isFriendsMode, phase, grid, pieces, score, bestScore, linesCleared, options, isAuthenticated, setDetail?.id]);
+
   const buildModeUrl = useCallback(
     (subPath) => {
       if (shareToken) return `/sets/share/${encodeURIComponent(shareToken)}/${subPath}`;
@@ -579,6 +737,7 @@ export default function BlocksGamePage() {
         questionQueueRef.current = shuffleArray(cardsPool);
       }
       const targetCard = questionQueueRef.current.shift();
+      const targetMedia = parseCardMedia(targetCard);
       // Determine prompt vs answer direction based on options
       const answerWithTerm =
         activeOpts.answerTerm && !activeOpts.answerDef
@@ -586,8 +745,17 @@ export default function BlocksGamePage() {
           : !activeOpts.answerDef
             ? true
             : activeOpts.answerTerm && Math.random() < 0.5;
-      const promptText = answerWithTerm ? targetCard.definition : targetCard.term;
-      const correctText = answerWithTerm ? targetCard.term : targetCard.definition;
+      const promptText = answerWithTerm ? targetMedia.defText : targetMedia.termText;
+      const promptImageUrl = activeOpts.answerPhotos
+        ? (answerWithTerm ? targetMedia.defImageUrl : targetMedia.termImageUrl) || null
+        : null;
+      const correctText = answerWithTerm ? targetMedia.termText : targetMedia.defText;
+      // Never show images on answer choices when the question prompt itself already has an image
+      const showChoiceImages = activeOpts.answerPhotos && !promptImageUrl;
+      const correctImageUrl =
+        showChoiceImages || !correctText.trim()
+          ? (answerWithTerm ? targetMedia.termImageUrl : targetMedia.defImageUrl) || null
+          : null;
 
       // Determine question type (written vs multipleChoice) from Options
       // When both are enabled, use a balanced 50/50 shuffled bag so every 2 questions contain 1 written & 1 multipleChoice
@@ -603,16 +771,47 @@ export default function BlocksGamePage() {
         questionType = questionTypeBagRef.current.shift();
       }
 
-      const distractors = shuffleArray(cardsPool.filter((c) => c.id !== targetCard.id))
-        .slice(0, Math.min(3, cardsPool.length - 1))
-        .map((c) => ({
-          cardId: c.id,
-          text: answerWithTerm ? c.term : c.definition,
-          isCorrect: false,
-        }));
+      // Written questions require a text answer to type; fall back to multipleChoice if answer is image-only
+      if (questionType === 'written' && !correctText.trim()) {
+        questionType = 'multipleChoice';
+      }
+
+      const candidateDistractors = cardsPool.filter((c) => c.id !== targetCard.id);
+      const preferredDistractors = showChoiceImages
+        ? candidateDistractors
+        : candidateDistractors.filter((c) => {
+            const m = parseCardMedia(c);
+            const txt = answerWithTerm ? m.termText : m.defText;
+            return Boolean(txt && txt.trim());
+          });
+      const distractorPool =
+        preferredDistractors.length >= Math.min(3, candidateDistractors.length)
+          ? preferredDistractors
+          : candidateDistractors;
+
+      const distractors = shuffleArray(distractorPool)
+        .slice(0, Math.min(3, distractorPool.length))
+        .map((c) => {
+          const m = parseCardMedia(c);
+          const txt = answerWithTerm ? m.termText : m.defText;
+          return {
+            cardId: c.id,
+            text: txt,
+            imageUrl:
+              showChoiceImages || !txt.trim()
+                ? (answerWithTerm ? m.termImageUrl : m.defImageUrl) || null
+                : null,
+            isCorrect: false,
+          };
+        });
 
       const choices = shuffleArray([
-        { cardId: targetCard.id, text: correctText, isCorrect: true },
+        {
+          cardId: targetCard.id,
+          text: correctText,
+          imageUrl: correctImageUrl,
+          isCorrect: true,
+        },
         ...distractors,
       ]);
 
@@ -623,7 +822,7 @@ export default function BlocksGamePage() {
         prompt: promptText,
         correctAnswer: correctText,
         promptLang: answerWithTerm ? setDetail?.defLang : setDetail?.termLang,
-        imageUrl: activeOpts.answerPhotos ? targetCard.imageUrl : null,
+        imageUrl: promptImageUrl,
         choices,
         status: 'idle',
         selectedIndex: null,
@@ -648,6 +847,17 @@ export default function BlocksGamePage() {
     clearPendingTimeouts();
     setDragState(null);
     setHoverPlacement(null);
+    if (storageKey && !friends.isFriendsMode) {
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      if (isAuthenticated && setDetail?.id) {
+        gamesApi.deleteProgress(setDetail.id, 'BLOCKS').catch(() => {});
+      }
+      setHasSavedProgress(false);
+    }
     setPhase('finished');
 
     if (options.soundEffects) {
@@ -709,20 +919,87 @@ export default function BlocksGamePage() {
     setDragState(null);
     setHoverPlacement(null);
     setNoMoreMoves(true);
+    if (options.soundEffects) {
+      playBlocksNoMoreMovesSound();
+    }
     const overTimer = window.setTimeout(() => {
       setNoMoreMoves(false);
       finishBlocksGame();
     }, 3000);
     pendingTimeoutsRef.current.push(overTimer);
-  }, [finishBlocksGame]);
+  }, [finishBlocksGame, options.soundEffects]);
 
-  const handleStartBlocks = useCallback(() => {
+  const handleStartBlocks = useCallback((forceFresh = false) => {
     if (playableCards.length < 2) {
       showToast('Bộ thẻ cần ít nhất 2 thẻ để chơi Khối hộp.');
       return;
     }
     unlockAudio();
     clearPendingTimeouts();
+
+    if (!forceFresh && storageKey && !friends.isFriendsMode) {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (
+            saved &&
+            Array.isArray(saved.grid) &&
+            saved.grid.length === GRID_SIZE &&
+            Array.isArray(saved.pieces)
+          ) {
+            const restoredGrid = saved.grid;
+            const restoredPieces =
+              saved.pieces.length > 0 ? saved.pieces : generateThreePieces(restoredGrid);
+            const restoredScore = Number(saved.score) || 0;
+            const restoredBest = Math.max(restoredScore, Number(saved.bestScore) || 0);
+            const restoredOpts = saved.options ? { ...options, ...saved.options } : options;
+
+            scoreRef.current = restoredScore;
+            mistakesCountRef.current = Number(saved.mistakesCount) || 0;
+            wrongCardIdsRef.current = Array.isArray(saved.wrongCardIds) ? saved.wrongCardIds : [];
+            knownCardIdsRef.current = Array.isArray(saved.knownCardIds) ? saved.knownCardIds : [];
+            questionQueueRef.current = shuffleArray(playableCards);
+            questionTypeBagRef.current = [];
+            startTimeRef.current = Date.now();
+
+            setOptions(restoredOpts);
+            setGrid(restoredGrid);
+            setPieces(restoredPieces);
+            setScore(restoredScore);
+            setBestScore((prev) => Math.max(prev, restoredBest));
+            setLinesCleared(Number(saved.linesCleared) || 0);
+            setClearingCells(new Set());
+            setCellScorePops([]);
+            setScorePop(null);
+            setSelectedPieceUid(null);
+            setDragState(null);
+            setHoverPlacement(null);
+            setCurrentQuestion(saved.pieces.length === 0 ? buildNextQuestion(playableCards, restoredOpts) : null);
+            setQuestionSlidingOut(false);
+            setNoMoreMoves(false);
+            setLeaderboard(null);
+            setLeaderboardError('');
+            setPhase('playing');
+            return;
+          }
+        }
+      } catch {
+        // fallback to fresh game
+      }
+    }
+
+    if (storageKey && !friends.isFriendsMode) {
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      if (isAuthenticated && setDetail?.id) {
+        gamesApi.deleteProgress(setDetail.id, 'BLOCKS').catch(() => {});
+      }
+      setHasSavedProgress(false);
+    }
 
     const freshGrid = createEmptyGrid();
     const initialPieces = generateThreePieces(freshGrid);
@@ -751,7 +1028,7 @@ export default function BlocksGamePage() {
     setLeaderboard(null);
     setLeaderboardError('');
     setPhase('playing');
-  }, [playableCards, clearPendingTimeouts, showToast]);
+  }, [playableCards, clearPendingTimeouts, showToast, storageKey, friends.isFriendsMode, options, buildNextQuestion]);
 
   const commitPiecePlacement = useCallback(
     (piece, startR, startC) => {
@@ -793,7 +1070,6 @@ export default function BlocksGamePage() {
       setSelectedPieceUid(null);
 
       if (clearedLinesCount > 0) {
-        if (options.soundEffects) playBlastLevelUpSound();
         setLinesCleared((prev) => prev + clearedLinesCount);
         triggerScorePop(gained, clearedLinesCount > 1 ? `Combo ×${clearedLinesCount}!` : '');
 
@@ -817,6 +1093,11 @@ export default function BlocksGamePage() {
             }
           }
         });
+
+        if (options.soundEffects) {
+          playBlocksPlaceSound();
+          playBlocksLineClearSound(clearedLinesCount, orderedClearedCells.length);
+        }
 
         const waveId = Date.now();
         const newPops = orderedClearedCells.map((cell, idx) => ({
@@ -855,7 +1136,7 @@ export default function BlocksGamePage() {
         }, 420);
         pendingTimeoutsRef.current.push(clearTimer);
       } else {
-        if (options.soundEffects) playBlastHitSound();
+        if (options.soundEffects) playBlocksPlaceSound();
         setGrid(nextGrid);
         setPieces(remainingPieces);
 
@@ -933,7 +1214,7 @@ export default function BlocksGamePage() {
 
   const handleQuestionCorrectSuccess = useCallback(
     (cardId) => {
-      if (options.soundEffects) playCorrectSound();
+      if (options.soundEffects) playBlocksCorrectSound();
       if (cardId) {
         knownCardIdsRef.current.push(cardId);
       }
@@ -941,7 +1222,6 @@ export default function BlocksGamePage() {
       scoreRef.current = nextScore;
       setScore(nextScore);
       setBestScore((prev) => Math.max(prev, nextScore));
-      triggerScorePop(100, 'Chính xác!');
 
       // Show green confirmation briefly, then smoothly slide entire question block down
       const slideTimer = window.setTimeout(() => {
@@ -977,7 +1257,7 @@ export default function BlocksGamePage() {
       );
       handleQuestionCorrectSuccess(currentQuestion.card?.id);
     } else {
-      if (options.soundEffects) playIncorrectSound();
+      if (options.soundEffects) playBlocksWrongSound();
       mistakesCountRef.current += 1;
       if (currentQuestion.card?.id) {
         wrongCardIdsRef.current.push(currentQuestion.card.id);
@@ -993,10 +1273,11 @@ export default function BlocksGamePage() {
     }
   };
 
-  // Handle Written Answer Submission
+  // Handle Written Answer Submission (supports normal submission + retype-correct mode)
   const handleWrittenSubmit = (e) => {
     e?.preventDefault();
-    if (!currentQuestion || currentQuestion.type !== 'written' || currentQuestion.status !== 'idle') {
+    if (!currentQuestion || currentQuestion.type !== 'written') return;
+    if (currentQuestion.status !== 'idle' && !currentQuestion.retyping) {
       return;
     }
     unlockAudio();
@@ -1013,41 +1294,82 @@ export default function BlocksGamePage() {
       isMatch = parts.includes(userNorm);
     }
 
+    if (currentQuestion.retyping) {
+      if (isMatch) {
+        if (options.soundEffects) playBlocksCorrectSound();
+        setCurrentQuestion((prev) =>
+          prev ? { ...prev, status: 'correct', retyping: false } : null
+        );
+        const t = window.setTimeout(() => {
+          setWrittenInput('');
+          setCurrentQuestion(buildNextQuestion(playableCards));
+        }, 700);
+        pendingTimeoutsRef.current.push(t);
+      } else {
+        if (options.soundEffects) playBlocksWrongSound();
+      }
+      return;
+    }
+
     if (isMatch) {
       setCurrentQuestion((prev) => (prev ? { ...prev, status: 'correct' } : null));
       handleQuestionCorrectSuccess(currentQuestion.card?.id);
     } else {
-      if (options.soundEffects) playIncorrectSound();
+      if (options.soundEffects) playBlocksWrongSound();
       mistakesCountRef.current += 1;
       if (currentQuestion.card?.id) {
         wrongCardIdsRef.current.push(currentQuestion.card.id);
       }
-      setCurrentQuestion((prev) => (prev ? { ...prev, status: 'wrong' } : null));
-
-      const t = window.setTimeout(() => {
-        setCurrentQuestion(buildNextQuestion(playableCards));
-      }, 1350);
-      pendingTimeoutsRef.current.push(t);
+      if (options.retypeCorrect) {
+        setWrittenInput('');
+        setCurrentQuestion((prev) =>
+          prev ? { ...prev, status: 'wrong', retyping: true, dontKnow: false } : null
+        );
+        window.setTimeout(() => writtenInputRef.current?.focus(), 60);
+      } else {
+        setCurrentQuestion((prev) => (prev ? { ...prev, status: 'wrong' } : null));
+        const t = window.setTimeout(() => {
+          setCurrentQuestion(buildNextQuestion(playableCards));
+        }, 1350);
+        pendingTimeoutsRef.current.push(t);
+      }
     }
   };
 
   const handleDontKnow = () => {
     if (!currentQuestion || currentQuestion.status !== 'idle') return;
+    unlockAudio();
+    if (options.soundEffects) playBlocksWrongSound();
+    mistakesCountRef.current += 1;
+    if (currentQuestion.card?.id) {
+      wrongCardIdsRef.current.push(currentQuestion.card.id);
+    }
+
     if (currentQuestion.type === 'written') {
-      unlockAudio();
-      if (options.soundEffects) playIncorrectSound();
-      mistakesCountRef.current += 1;
-      if (currentQuestion.card?.id) {
-        wrongCardIdsRef.current.push(currentQuestion.card.id);
+      setWrittenInput('');
+      if (options.retypeCorrect) {
+        setCurrentQuestion((prev) =>
+          prev ? { ...prev, status: 'wrong', retyping: true, dontKnow: true } : null
+        );
+        window.setTimeout(() => writtenInputRef.current?.focus(), 60);
+      } else {
+        setCurrentQuestion((prev) =>
+          prev ? { ...prev, status: 'wrong', dontKnow: true, retyping: false } : null
+        );
       }
-      setCurrentQuestion((prev) => (prev ? { ...prev, status: 'wrong' } : null));
-      const t = window.setTimeout(() => {
-        setCurrentQuestion(buildNextQuestion(playableCards));
-      }, 1350);
-      pendingTimeoutsRef.current.push(t);
       return;
     }
-    handleSelectChoice(-1);
+
+    // Multiple-choice "Không biết": show correct answer & wait for user to click "Tiếp tục"
+    setCurrentQuestion((prev) =>
+      prev ? { ...prev, status: 'wrong', selectedIndex: -1, dontKnow: true } : null
+    );
+  };
+
+  const handleContinueAfterDontKnow = () => {
+    if (!currentQuestion) return;
+    setWrittenInput('');
+    setCurrentQuestion(buildNextQuestion(playableCards));
   };
 
   const handleModeMenuNavigate = (item) => {
@@ -1083,6 +1405,9 @@ export default function BlocksGamePage() {
     questionTypeBagRef.current = [];
     setOptions(normalized);
     setOptionsOpen(false);
+    if (normalized.soundEffects) {
+      unlockAudio();
+    }
 
     // Immediately apply updated mode to any active question panel
     if (phase === 'playing' && currentQuestion && currentQuestion.status === 'idle') {
@@ -1139,8 +1464,15 @@ export default function BlocksGamePage() {
 
   const currentHowToStep = HOW_TO_PLAY_STEPS[howToPlayStep];
   const isLastHowToStep = howToPlayStep >= HOW_TO_PLAY_STEPS.length - 1;
-  const termLabel = setDetail.termLang || 'Thuật ngữ';
-  const defLabel = setDetail.defLang || 'Định nghĩa';
+  const formatLangLabel = (lang, fallback) => {
+    const raw = (lang || '').trim().toLowerCase();
+    if (!raw) return fallback;
+    if (raw === 'en' || raw.startsWith('en-') || raw === 'english') return 'Tiếng Anh';
+    if (raw === 'vi' || raw.startsWith('vi-') || raw === 'vietnamese') return 'Tiếng Việt';
+    return lang;
+  };
+  const termLabel = formatLangLabel(setDetail.termLang, 'Tiếng Anh');
+  const defLabel = formatLangLabel(setDetail.defLang, 'Tiếng Việt');
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0A082D] text-[#282E3E] dark:text-white flex flex-col relative overflow-x-hidden select-none">
@@ -1160,9 +1492,14 @@ export default function BlocksGamePage() {
               <>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOptions((prev) => ({ ...prev, soundEffects: !prev.soundEffects }))
-                  }
+                  onClick={() => {
+                    const nextOn = !options.soundEffects;
+                    setOptions((prev) => ({ ...prev, soundEffects: nextOn }));
+                    if (nextOn) {
+                      unlockAudio();
+                      playBlocksPickupSound();
+                    }
+                  }}
                   aria-label="Âm thanh"
                   className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                 >
@@ -1177,9 +1514,13 @@ export default function BlocksGamePage() {
                     type="button"
                     onClick={openOptionsModal}
                     aria-label="Tùy chọn"
-                    className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                   >
-                    <Settings className="w-5 h-5" />
+                    <img
+                      src={iconOptionsGear}
+                      alt=""
+                      className="w-6 h-6 object-contain mix-blend-multiply dark:mix-blend-normal dark:invert select-none pointer-events-none"
+                    />
                   </button>
                 )}
               </>
@@ -1206,44 +1547,50 @@ export default function BlocksGamePage() {
         </div>
       </header>
 
-      {/* SCREEN 1: Pure-White Ready Screen */}
+      {/* SCREEN 1: Pure-White Ready Screen (Exact specs from 13 reference images) */}
       {phase === 'ready' && (
-        <main className="flex-1 bg-white dark:bg-[#0A082D] relative flex flex-col items-center justify-center px-4 py-10 overflow-hidden">
-          <div className="relative z-10 max-w-[532px] w-full flex flex-col items-center text-center -translate-y-[5px]">
-            <BlocksLogoSvg className="w-14 h-14 sm:w-16 sm:h-16" />
+        <main className="font-hurme flex-1 bg-white dark:bg-[#0A082D] relative flex flex-col items-center justify-start px-4 pt-[50px] pb-[50px] overflow-hidden">
+          <div className="relative z-10 max-w-[500px] w-full flex flex-col items-center text-center">
+            <div className="h-[88px] flex items-center justify-center mb-[39px]">
+              <BlocksLogoSvg className="w-[80px] h-[80px]" />
+            </div>
 
-            <h1 className="mt-5 text-[28px] sm:text-[34px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+            <h1 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white mb-[16px] tracking-normal text-center">
               Chơi trò chơi Khối hộp
             </h1>
 
-            <p className="mt-2.5 max-w-[446px] text-[15px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-              Trả lời đúng câu hỏi để nhận các khối gạch. Lấp đầy hàng ngang hoặc cột dọc trên lưới để ghi điểm.
+            <p className="font-hurme max-w-[500px] text-[16px] font-normal leading-[24px] text-[#586380] dark:text-[#A8B1D1] mb-[48px] text-center">
+              Trả lời đúng các câu hỏi để kiếm được các khối hình. Lấp đầy lưới trò chơi và kiếm điểm bằng cách hoàn thành các đường dọc và ngang.
             </p>
 
             <button
               type="button"
-              onClick={handleStartBlocks}
-              className="mt-8 h-[50px] max-w-[486px] w-full rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[15px] font-bold shadow-sm transition cursor-pointer"
+              onClick={() => handleStartBlocks(false)}
+              className="font-hurme h-[48px] w-full rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[16px] font-semibold leading-[19.2px] transition cursor-pointer"
             >
-              Chơi
+              {hasSavedProgress ? 'Tiếp tục' : 'Tiếp tục'}
             </button>
 
-            <div className="mt-3.5 grid grid-cols-2 gap-3 max-w-[486px] w-full">
+            <div className="mt-[16px] grid grid-cols-2 gap-[16px] w-full">
               <button
                 type="button"
                 onClick={openOptionsModal}
-                className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                className="font-hurme h-[48px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[16px] font-semibold leading-[19.2px] inline-flex items-center justify-center gap-[10px] transition cursor-pointer"
               >
-                <Settings className="w-5 h-5" />
+                <img
+                  src={iconOptionsGear}
+                  alt=""
+                  className="w-6 h-6 object-contain shrink-0 mix-blend-multiply dark:mix-blend-normal dark:invert select-none pointer-events-none"
+                />
                 <span>Tùy chọn</span>
               </button>
 
               <button
                 type="button"
                 onClick={openHowToPlayModal}
-                className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                className="font-hurme h-[48px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[16px] font-semibold leading-[19.2px] inline-flex items-center justify-center gap-[10px] transition cursor-pointer"
               >
-                <HelpCircle className="w-5 h-5" />
+                <HelpCircle className="w-6 h-6 shrink-0" strokeWidth={2} />
                 <span>Cách chơi</span>
               </button>
             </div>
@@ -1251,12 +1598,16 @@ export default function BlocksGamePage() {
         </main>
       )}
 
-      {/* SCREEN 2: Quizlet-Style Blocks 8x8 Gameplay (Left: Pieces / Multiple Choice, Right: 8x8 Grid) */}
+      {/* SCREEN 2: Quizlet-Style Blocks 8x8 Gameplay (Left: Pieces / Question, Right: 8x8 Grid flush next to left column) */}
       {phase === 'playing' && (
-        <main className="flex-1 bg-white dark:bg-[#0A082D] flex items-center justify-center px-4 sm:px-6 py-5 sm:py-7">
-          <div className="max-w-[840px] w-full grid grid-cols-1 md:grid-cols-[276px_1fr] gap-3 sm:gap-[11px] items-center">
-            {/* LEFT COLUMN: Piece Tray OR Multiple-Choice Question */}
-            <div className="flex flex-col items-center justify-center min-h-[430px] sm:min-h-[480px] overflow-hidden">
+        <main className="font-hurme flex-1 bg-white dark:bg-[#0A082D] flex items-start justify-center px-4 sm:px-6 pt-0 pb-6">
+          <div className="max-w-[820px] w-full grid grid-cols-1 md:grid-cols-[324px_1fr] gap-4 md:gap-0 items-start">
+            {/* LEFT COLUMN: Piece Tray OR Question (324px wide, 24px right padding, whole-column scroll at far right when answers overflow) */}
+            <div
+              className={`flex flex-col w-full md:w-[324px] md:py-6 md:pr-6 md:pl-0 min-h-[430px] md:max-h-[calc(100vh-80px)] overflow-y-auto modal-soft-scrollbar ${
+                pieces.length > 0 ? 'items-center justify-center' : 'items-stretch justify-start'
+              }`}
+            >
               {pieces.length > 0 ? (
                 <div className="w-full flex flex-row md:flex-col items-center justify-center gap-[44px] py-4 md:pl-8 md:translate-x-[15px]">
                   {pieces.map((piece) => {
@@ -1269,6 +1620,7 @@ export default function BlocksGamePage() {
                           if (!fits || noMoreMoves) return;
                           e.preventDefault();
                           unlockAudio();
+                          if (options.soundEffects) playBlocksPickupSound();
                           const gridRect = gridRef.current?.getBoundingClientRect();
                           const liveTileSize = gridRect
                             ? Math.round((gridRect.width - 8 - 21) / GRID_SIZE)
@@ -1296,130 +1648,219 @@ export default function BlocksGamePage() {
               ) : currentQuestion ? (
                 <div
                   key={currentQuestion.uid || `${currentQuestion.card?.id}-${currentQuestion.prompt}`}
-                  className={`w-full max-w-[310px] flex flex-col ${
-                    currentQuestion.type === 'written' ? 'mb-[225px]' : ''
-                  } ${
+                  className={`font-hurme w-full flex flex-col pt-[25px] ${
                     questionSlidingOut
                       ? 'animate-blocks-question-out pointer-events-none'
                       : 'animate-blocks-question-in'
                   }`}
                 >
-                  {/* Prompt + Speaker */}
-                  <div className="flex items-center justify-center gap-2 text-center mb-5">
-                    <div className="flex-1 max-h-[144px] overflow-y-auto modal-soft-scrollbar pr-1">
-                      {currentQuestion.imageUrl && (
-                        <img
-                          src={currentQuestion.imageUrl}
-                          alt=""
-                          className="w-24 h-24 object-cover rounded-xl mx-auto mb-3 border border-[#EDEFF4] dark:border-[#2E3856]"
-                        />
-                      )}
-                      <h2 className="text-[20px] sm:text-[22px] font-bold text-[#282E3E] dark:text-white leading-snug break-words">
-                        {currentQuestion.prompt}
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => speak(currentQuestion.prompt, currentQuestion.promptLang)}
-                      aria-label="Đọc câu hỏi"
-                      className="p-2 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] shrink-0 cursor-pointer"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {/* Prompt + Speaker: scrollbar at far right edge next to grid, speaker centered vertically, auto-shrinking font for long text */}
+                  {(() => {
+                    const hasPromptImg = Boolean(currentQuestion.imageUrl);
+                    const hasPromptTxt = Boolean(currentQuestion.prompt && currentQuestion.prompt.trim());
+                    const isImageOnlyPrompt = hasPromptImg && !hasPromptTxt;
+                    const promptLen = (currentQuestion.prompt || '').length;
+                    const promptSizeCls =
+                      promptLen > 150
+                        ? 'text-[16px] leading-[24px]'
+                        : promptLen > 90
+                          ? 'text-[18px] leading-[26px]'
+                          : promptLen > 45
+                            ? 'text-[20px] leading-[30px]'
+                            : 'text-[24px] leading-[36px]';
+                    return (
+                      <div
+                        className={`w-full max-h-[144px] overflow-y-auto modal-soft-scrollbar mb-[16px] ${
+                          isImageOnlyPrompt ? 'leading-none' : 'pr-1.5'
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center justify-center text-center ${
+                            isImageOnlyPrompt ? 'leading-none' : 'gap-2 min-h-[36px]'
+                          }`}
+                        >
+                          <div className="flex-1 min-w-0 leading-none">
+                            {hasPromptImg && (
+                              <img
+                                src={currentQuestion.imageUrl}
+                                alt=""
+                                className={`block w-[87px] h-[64px] object-cover mx-auto pointer-events-none select-none ${
+                                  hasPromptTxt ? 'mb-2.5' : ''
+                                }`}
+                              />
+                            )}
+                            {hasPromptTxt && (
+                              <p
+                                style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                                className={`${promptSizeCls} font-semibold text-[#282E3E] dark:text-white text-center break-words`}
+                              >
+                                {currentQuestion.prompt}
+                              </p>
+                            )}
+                          </div>
+                          {hasPromptTxt && (
+                            <button
+                              type="button"
+                              onClick={() => speak(currentQuestion.prompt, currentQuestion.promptLang)}
+                              aria-label="Đọc câu hỏi"
+                              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] shrink-0 self-center cursor-pointer"
+                            >
+                              <Volume2 className="w-[18px] h-[18px]" strokeWidth={2} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {currentQuestion.type === 'written' ? (
-                    <form onSubmit={handleWrittenSubmit} className="flex flex-col">
+                    <form
+                      onSubmit={(e) => {
+                        if (currentQuestion.dontKnow && !currentQuestion.retyping) {
+                          e.preventDefault();
+                          handleContinueAfterDontKnow();
+                          return;
+                        }
+                        handleWrittenSubmit(e);
+                      }}
+                      className="flex flex-col"
+                    >
                       <div className="relative">
                         <input
                           ref={writtenInputRef}
                           type="text"
                           value={writtenInput}
-                          disabled={currentQuestion.status !== 'idle'}
+                          disabled={currentQuestion.status !== 'idle' && !currentQuestion.retyping}
                           onChange={(e) => setWrittenInput(e.target.value)}
-                          placeholder="Nhập đáp án của bạn"
-                          className={`w-full min-h-[56px] pl-4 pr-11 py-3 rounded-xl border-2 text-[15px] font-medium bg-white dark:bg-[#202140] text-[#282E3E] dark:text-white placeholder-[#939BB4] outline-none transition ${
+                          placeholder={
+                            currentQuestion.retyping
+                              ? 'Nhập lại câu trả lời đúng'
+                              : currentQuestion.dontKnow
+                                ? 'Không biết'
+                                : 'Nhập câu trả lời của bạn'
+                          }
+                          style={{ fontFamily: "'Hurme Geometric Sans 2', sans-serif" }}
+                          className={`font-hurme w-full min-h-[59px] p-[16px] pr-10 rounded-[8px] border-2 text-[16px] leading-[24px] font-semibold bg-white dark:bg-[#202140] text-[#2E3856] dark:text-white placeholder:text-[16px] placeholder:leading-[24px] placeholder:font-semibold placeholder-[#939BB4] outline-none transition-all ${
                             currentQuestion.status === 'correct'
                               ? 'border-[#0F8A5F]'
-                              : currentQuestion.status === 'wrong'
-                                ? 'border-[#D94A00]'
-                                : 'border-[#BFC7F7] focus:border-[#4255FF] dark:border-[#394270] dark:focus:border-[#6373FF]'
+                              : currentQuestion.retyping
+                                ? 'border-[#94A1FF] focus:border-[#94A1FF]'
+                                : currentQuestion.status === 'wrong' && !currentQuestion.dontKnow
+                                  ? 'border-[#D94A00]'
+                                  : 'border-[#D9DDE8] focus:border-[#94A1FF] dark:border-[#394270] dark:focus:border-[#94A1FF]'
                           }`}
                         />
                         {currentQuestion.status === 'correct' && (
-                          <Check
-                            className="w-5 h-5 text-[#0F8A5F] absolute right-3.5 top-1/2 -translate-y-1/2"
-                            strokeWidth={2.5}
-                          />
+                          <span className="pointer-events-none absolute right-3.5 inset-y-0 flex items-center">
+                            <Check
+                              className="animate-check-draw-fade w-5 h-5 text-[#0F8A5F]"
+                              strokeWidth={2.6}
+                            />
+                          </span>
                         )}
-                        {currentQuestion.status === 'wrong' && (
-                          <X
-                            className="w-5 h-5 text-[#D94A00] absolute right-3.5 top-1/2 -translate-y-1/2"
-                            strokeWidth={2.5}
-                          />
-                        )}
+                        {currentQuestion.status === 'wrong' &&
+                          !currentQuestion.dontKnow &&
+                          !currentQuestion.retyping && (
+                            <span className="pointer-events-none absolute right-3.5 inset-y-0 flex items-center">
+                              <X
+                                className="animate-check-draw-fade w-5 h-5 text-[#D94A00]"
+                                strokeWidth={2.6}
+                              />
+                            </span>
+                          )}
                       </div>
 
-                      {currentQuestion.status === 'wrong' && (
-                        <div className="mt-3 relative w-full min-h-[54px] px-10 py-3 rounded-xl border-2 border-dashed border-[#0F8A5F] bg-white dark:bg-[#202140] text-[15px] font-medium text-[#282E3E] dark:text-white text-center flex items-center justify-center">
-                          <span>{currentQuestion.correctAnswer}</span>
-                          <Check
-                            className="w-5 h-5 text-[#0F8A5F] absolute right-3.5 top-1/2 -translate-y-1/2"
-                            strokeWidth={2.5}
-                          />
-                        </div>
+                      {(currentQuestion.status === 'wrong' || currentQuestion.retyping) && (
+                        <p className="font-hurme mt-[16px] text-[16px] font-bold leading-[24px] text-[#12815A] dark:text-[#34D399] text-left break-words">
+                          Câu trả lời đúng: {currentQuestion.correctAnswer}
+                        </p>
                       )}
 
-                      <div className="mt-4 flex items-center justify-end gap-2.5">
-                        <button
-                          type="button"
-                          disabled={currentQuestion.status !== 'idle'}
-                          onClick={handleDontKnow}
-                          className="h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-sm font-bold transition cursor-pointer disabled:opacity-50"
-                        >
-                          Không biết
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={currentQuestion.status !== 'idle'}
-                          className="h-10 px-5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-sm font-bold transition cursor-pointer disabled:opacity-50"
-                        >
-                          Gửi
-                        </button>
+                      <div className="mt-[16px] flex items-center justify-end gap-2.5">
+                        {currentQuestion.retyping ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleContinueAfterDontKnow}
+                              className="font-hurme h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-semibold transition cursor-pointer"
+                            >
+                              Bỏ qua
+                            </button>
+                            <button
+                              type="submit"
+                              className="font-hurme h-10 px-5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer"
+                            >
+                              Gửi
+                            </button>
+                          </>
+                        ) : currentQuestion.dontKnow ? (
+                          <button
+                            type="button"
+                            autoFocus
+                            onClick={handleContinueAfterDontKnow}
+                            className="font-hurme h-10 px-5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A8B1FF]"
+                          >
+                            Thử lại
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={currentQuestion.status !== 'idle'}
+                              onClick={handleDontKnow}
+                              className="font-hurme h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Không biết
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={currentQuestion.status !== 'idle'}
+                              className="font-hurme h-10 px-5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Gửi
+                            </button>
+                          </>
+                        )}
                       </div>
                     </form>
                   ) : (
                     <>
-                      {/* 4 Stacked Multiple-Choice Option Buttons */}
-                      <div className="space-y-3">
+                      {/* 4 Stacked Multiple-Choice Option Buttons (Lucida Grande 16px/18.4px, border-2, border-only hover) */}
+                      <div className="space-y-[16px]">
                         {currentQuestion.choices.map((choice, idx) => {
                           const isAnswered = currentQuestion.status !== 'idle';
                           const isSelected = currentQuestion.selectedIndex === idx;
                           const isWrongStatus = currentQuestion.status === 'wrong';
+                          const hasImg = Boolean(choice.imageUrl);
+                          const hasTxt = Boolean(choice.text && choice.text.trim());
 
                           let btnCls =
-                            'bg-white dark:bg-[#202140] border-[#E5E8F0] dark:border-[#2E3856] hover:bg-[#F3F4F8] dark:hover:bg-[#2A2D57] text-[#282E3E] dark:text-white';
+                            'bg-white dark:bg-[#202140] border-[#D9DDE8] dark:border-[#2E3856] hover:border-[#939BB4] dark:hover:border-[#6C7BFF] text-[#2E3856] dark:text-white';
                           let rightIcon = null;
 
                           if (isAnswered) {
                             if (choice.isCorrect) {
                               btnCls = isWrongStatus
-                                ? 'bg-white dark:bg-[#202140] border-[#0F8A5F] border-dashed text-[#282E3E] dark:text-white'
-                                : 'bg-white dark:bg-[#202140] border-[#0F8A5F] text-[#282E3E] dark:text-white';
+                                ? 'bg-white dark:bg-[#202140] border-[#0F8A5F] border-dashed text-[#2E3856] dark:text-white'
+                                : 'bg-white dark:bg-[#202140] border-[#0F8A5F] text-[#2E3856] dark:text-white';
                               rightIcon = (
-                                <Check
-                                  className="w-5 h-5 text-[#0F8A5F] absolute right-4 top-1/2 -translate-y-1/2"
-                                  strokeWidth={2.5}
-                                />
+                                <span className="pointer-events-none absolute right-4 inset-y-0 flex items-center">
+                                  <Check
+                                    className="animate-check-draw-fade w-5 h-5 text-[#0F8A5F]"
+                                    strokeWidth={2.6}
+                                  />
+                                </span>
                               );
                             } else if (isSelected) {
                               btnCls =
-                                'bg-white dark:bg-[#202140] border-[#D94A00] text-[#282E3E] dark:text-white';
+                                'bg-white dark:bg-[#202140] border-[#D94A00] text-[#2E3856] dark:text-white';
                               rightIcon = (
-                                <X
-                                  className="w-5 h-5 text-[#D94A00] absolute right-4 top-1/2 -translate-y-1/2"
-                                  strokeWidth={2.5}
-                                />
+                                <span className="pointer-events-none absolute right-4 inset-y-0 flex items-center">
+                                  <X
+                                    className="animate-check-draw-fade w-5 h-5 text-[#D94A00]"
+                                    strokeWidth={2.6}
+                                  />
+                                </span>
                               );
                             } else {
                               btnCls =
@@ -1433,25 +1874,58 @@ export default function BlocksGamePage() {
                               type="button"
                               disabled={isAnswered}
                               onClick={() => handleSelectChoice(idx)}
-                              className={`relative w-full min-h-[54px] px-10 py-3 rounded-xl border-2 text-[15px] font-medium text-center transition cursor-pointer ${btnCls}`}
+                              className={`relative w-full rounded-[8px] border-2 flex flex-col items-center justify-center text-center transition cursor-pointer ${
+                                hasImg && hasTxt
+                                  ? 'pt-[16px] pb-[24px] px-[40px] gap-[31px]'
+                                  : hasImg
+                                    ? 'pt-[16px] pb-[23px] px-[40px]'
+                                    : 'px-[42px] py-[26px]'
+                              } ${btnCls}`}
                             >
-                              <span>{choice.text}</span>
+                              {hasImg && (
+                                <img
+                                  src={choice.imageUrl}
+                                  alt=""
+                                  className={`block h-[64px] object-cover pointer-events-none select-none ${
+                                    hasTxt ? 'w-[86px]' : 'w-[75px]'
+                                  }`}
+                                />
+                              )}
+                              {hasTxt && (
+                                <span
+                                  style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                                  className="w-full text-center break-words text-[16px] leading-[18.4px] font-normal tracking-normal"
+                                >
+                                  {choice.text}
+                                </span>
+                              )}
                               {rightIcon}
                             </button>
                           );
                         })}
                       </div>
 
-                      {/* Bottom-Right "Don't know" Pill */}
-                      <div className="mt-4 flex justify-end">
-                        <button
-                          type="button"
-                          disabled={currentQuestion.status !== 'idle'}
-                          onClick={handleDontKnow}
-                          className="h-9 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-sm font-bold transition cursor-pointer disabled:opacity-50"
-                        >
-                          Không biết
-                        </button>
+                      {/* Bottom-Right "Không biết" OR "Tiếp tục" Pill */}
+                      <div className="mt-[16px] flex justify-end">
+                        {currentQuestion.dontKnow ? (
+                          <button
+                            type="button"
+                            autoFocus
+                            onClick={handleContinueAfterDontKnow}
+                            className="font-hurme h-10 px-5 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A8B1FF]"
+                          >
+                            Tiếp tục
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={currentQuestion.status !== 'idle'}
+                            onClick={handleDontKnow}
+                            className="font-hurme h-9 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-semibold transition cursor-pointer disabled:opacity-50"
+                          >
+                            Không biết
+                          </button>
+                        )}
                       </div>
                     </>
                   )}
@@ -1459,26 +1933,26 @@ export default function BlocksGamePage() {
               ) : null}
             </div>
 
-            {/* RIGHT COLUMN: Score Header + 8x8 Interactive Grid */}
-            <div className="w-full max-w-[488px] mx-auto relative">
+            {/* RIGHT COLUMN: Score Header + 8x8 Interactive Grid (sits flush next to left column) */}
+            <div className="w-full max-w-[488px] md:mt-[24px] relative">
               {/* Score & Trophy High Score Bar */}
               <div className="flex items-center justify-between mb-3 px-0.5">
                 <div className="text-[19px] font-semibold text-[#282E3E] dark:text-white tabular-nums">
                   {score}
                 </div>
                 <div className="inline-flex items-center gap-1.5 text-[18px] font-extrabold text-[#FACC15] tabular-nums">
-                  <Trophy className="w-5 h-5" />
+                  <BlocksTrophyIcon className="w-[22px] h-[22px]" />
                   <span>{Math.max(score, bestScore)}</span>
                 </div>
               </div>
 
-              {/* Floating Score Pop Badge (Matches Guide "+ 80" pill) */}
+              {/* Floating Score Pop Badge (Matches glowing #4255FF highlight color) */}
               {scorePop && (
                 <div
                   key={scorePop.id}
                   className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-30 animate-blast-score"
                 >
-                  <div className="px-4 py-1.5 rounded-xl bg-[#0A082D] text-white text-[18px] font-extrabold shadow-lg whitespace-nowrap">
+                  <div className="px-4 py-1.5 rounded-xl bg-[#4255FF] text-white text-[18px] font-extrabold shadow-[0_4px_14px_rgba(66,85,255,0.45)] whitespace-nowrap">
                     + {scorePop.amount}
                     {scorePop.label ? ` · ${scorePop.label}` : ''}
                   </div>
@@ -1486,54 +1960,110 @@ export default function BlocksGamePage() {
               )}
 
               {/* 8x8 Grid (3px cell gap, 3D glossy tiles only when placed) */}
-              <div className="relative">
-                <div
-                  ref={gridRef}
-                  onMouseLeave={() => {
-                    if (!dragState) setHoverPlacement(null);
-                  }}
-                  className="w-full aspect-square grid grid-cols-8 grid-rows-8 gap-[3px] p-1 rounded-2xl bg-white dark:bg-[#131538]"
-                >
-                  {grid.map((row, r) =>
-                    row.map((cellColor, c) => {
-                      const key = `${r}-${c}`;
-                      const isClearing = clearingCells.has(key);
+              {(() => {
+                const previewClearRows = [];
+                const previewClearCols = [];
+                if (dragState && hoverPlacement?.valid) {
+                  const simGrid = grid.map((row) => [...row]);
+                  dragState.piece.cells.forEach(([dr, dc]) => {
+                    simGrid[hoverPlacement.r + dr][hoverPlacement.c + dc] = dragState.piece.color;
+                  });
+                  for (let r = 0; r < GRID_SIZE; r += 1) {
+                    if (simGrid[r].every((cell) => cell !== null)) previewClearRows.push(r);
+                  }
+                  for (let c = 0; c < GRID_SIZE; c += 1) {
+                    let allFilled = true;
+                    for (let r = 0; r < GRID_SIZE; r += 1) {
+                      if (simGrid[r][c] === null) {
+                        allFilled = false;
+                        break;
+                      }
+                    }
+                    if (allFilled) previewClearCols.push(c);
+                  }
+                }
 
-                      return (
-                        <div
-                          key={key}
-                          className={`relative rounded-[7px] transition-all duration-300 ${
-                            !cellColor ? 'bg-[#ECEFF5] dark:bg-[#1D2047]' : ''
-                          } ${isClearing ? 'scale-110 opacity-0' : ''}`}
-                        >
-                          {cellColor && <GlossyBlockTile color={cellColor} />}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+                return (
+                  <div className="relative">
+                    <div
+                      ref={gridRef}
+                      onMouseLeave={() => {
+                        if (!dragState) setHoverPlacement(null);
+                      }}
+                      className="w-full aspect-square grid grid-cols-8 grid-rows-8 gap-[3px] p-1 rounded-2xl bg-white dark:bg-[#131538]"
+                    >
+                      {grid.map((row, r) =>
+                        row.map((cellColor, c) => {
+                          const key = `${r}-${c}`;
+                          const isClearing = clearingCells.has(key);
 
-                {/* Staggered +10 Wave Popups Along Cleared Rows/Columns */}
-                {cellScorePops.length > 0 && (
-                  <div className="pointer-events-none absolute inset-1 z-30">
-                    {cellScorePops.map((pop) => (
-                      <div
-                        key={pop.id}
-                        style={{
-                          left: `${((pop.c + 0.5) / GRID_SIZE) * 100}%`,
-                          top: `${((pop.r + 0.5) / GRID_SIZE) * 100}%`,
-                          animationDelay: `${pop.delayMs}ms`,
-                        }}
-                        className="animate-blocks-cell-pop absolute whitespace-nowrap"
-                      >
-                        <span className="inline-block text-[18px] sm:text-[20px] font-extrabold tracking-tight text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(255,255,255,0.85)]">
-                          +10
-                        </span>
+                          return (
+                            <div
+                              key={key}
+                              className={`relative rounded-[7px] transition-all duration-300 ${
+                                !cellColor ? 'bg-[#ECEFF5] dark:bg-[#1D2047]' : ''
+                              } ${isClearing ? 'scale-110 opacity-0' : ''}`}
+                            >
+                              {cellColor && <GlossyBlockTile color={cellColor} />}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Glowing Blue (#4255FF) Preview Border on Rows/Columns Ready to Clear */}
+                    {(previewClearRows.length > 0 || previewClearCols.length > 0) && (
+                      <div className="pointer-events-none absolute inset-1 z-20">
+                        {previewClearRows.map((r) => (
+                          <div
+                            key={`clear-row-${r}`}
+                            style={{
+                              top: `calc(${(r / GRID_SIZE) * 100}% - 2px)`,
+                              height: `calc(${(1 / GRID_SIZE) * 100}% + 4px)`,
+                              left: '-3px',
+                              right: '-3px',
+                            }}
+                            className="absolute rounded-[10px] border-[2.5px] border-[#4255FF] shadow-[0_0_10px_rgba(66,85,255,0.5)]"
+                          />
+                        ))}
+                        {previewClearCols.map((c) => (
+                          <div
+                            key={`clear-col-${c}`}
+                            style={{
+                              left: `calc(${(c / GRID_SIZE) * 100}% - 2px)`,
+                              width: `calc(${(1 / GRID_SIZE) * 100}% + 4px)`,
+                              top: '-3px',
+                              bottom: '-3px',
+                            }}
+                            className="absolute rounded-[10px] border-[2.5px] border-[#4255FF] shadow-[0_0_10px_rgba(66,85,255,0.5)]"
+                          />
+                        ))}
                       </div>
-                    ))}
+                    )}
+
+                    {/* Staggered +10 Wave Popups Along Cleared Rows/Columns (#4255FF matching clear border) */}
+                    {cellScorePops.length > 0 && (
+                      <div className="pointer-events-none absolute inset-1 z-30">
+                        {cellScorePops.map((pop) => (
+                          <div
+                            key={pop.id}
+                            style={{
+                              left: `${((pop.c + 0.5) / GRID_SIZE) * 100}%`,
+                              top: `${((pop.r + 0.5) / GRID_SIZE) * 100}%`,
+                              animationDelay: `${pop.delayMs}ms`,
+                            }}
+                            className="animate-blocks-cell-pop absolute whitespace-nowrap"
+                          >
+                            <span className="inline-block text-[18px] sm:text-[20px] font-extrabold tracking-tight text-[#4255FF] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]">
+                              +10
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -1648,7 +2178,7 @@ export default function BlocksGamePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={handleStartBlocks}
+                    onClick={() => handleStartBlocks(true)}
                     className="h-12 rounded-full bg-[#EEF1FF] hover:bg-[#E0E5FF] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#4255FF] dark:text-white text-[15px] font-bold transition cursor-pointer"
                   >
                     Chơi lại
@@ -1862,244 +2392,261 @@ export default function BlocksGamePage() {
         );
       })()}
 
-      {/* Options Modal (Styled like Blast Options + Quizlet Blocks Options) */}
+      {/* Options Modal (Exact specs from reference images: dark backdrop, 80px top/bottom, max-w 784px) */}
       {optionsOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="quizlet-popup-backdrop fixed inset-0 z-50 bg-[#282E3E]/60 flex items-start justify-center pt-[80px] pb-[80px] px-4"
           onClick={() => setOptionsOpen(false)}
         >
           <div
-            className="relative max-w-[706px] w-full max-h-[88vh] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] flex flex-col overflow-hidden animate-modal-drop-in"
+            className="quizlet-popup-drop-in font-hurme relative max-w-[784px] w-full max-h-[calc(100vh-160px)] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-7 sm:px-9 pt-7 pb-4 flex items-center justify-between">
-              <h2 className="text-[26px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+            <button
+              type="button"
+              onClick={() => setOptionsOpen(false)}
+              aria-label="Đóng tùy chọn"
+              className="absolute top-5 right-6 z-10 w-10 h-10 rounded-full bg-[#F6F7FB]/90 hover:bg-[#EDEFF4] dark:bg-[#2E3856]/80 dark:hover:bg-[#3A466B] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+            >
+              <X className="w-6 h-6" strokeWidth={2.05} />
+            </button>
+
+            <div className="flex-1 overflow-y-auto modal-soft-scrollbar px-[32px] pt-[48px] pb-6">
+              <h2 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white tracking-normal text-left">
                 Tùy chọn
               </h2>
-              <button
-                type="button"
-                onClick={() => setOptionsOpen(false)}
-                aria-label="Đóng tùy chọn"
-                className="w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="px-7 sm:px-9 pb-4 overflow-y-auto modal-soft-scrollbar divide-y divide-[#EDEFF4] dark:divide-[#2E3856]">
-              {/* Section 1: Question types */}
-              <div className="py-5">
-                <button
-                  type="button"
-                  onClick={() => setQuestionTypesOpen((prev) => !prev)}
-                  className="w-full flex items-center justify-between text-left cursor-pointer"
-                >
-                  <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Loại câu hỏi
-                  </span>
-                  {questionTypesOpen ? (
-                    <ChevronUp className="w-5 h-5 text-[#586380]" />
-                  ) : (
-                    <ChevronDown className="w-5 h-5 text-[#586380]" />
+              <div className="mt-[28px] divide-y divide-[#EDEFF4] dark:divide-[#2E3856]">
+                {/* Section 1: Question types */}
+                <div className="pb-[34px]">
+                  <button
+                    type="button"
+                    onClick={() => setQuestionTypesOpen((prev) => !prev)}
+                    className="font-hurme w-full flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <span className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Loại câu hỏi
+                    </span>
+                    {questionTypesOpen ? (
+                      <ChevronUp className="w-5 h-5 text-[#282E3E] dark:text-[#A8B1D1]" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-[#282E3E] dark:text-[#A8B1D1]" />
+                    )}
+                  </button>
+                  {questionTypesOpen && (
+                    <div className="mt-[22px] space-y-[28px] pl-[32px]">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-[14px] font-normal leading-[20px] text-[#282E3E] dark:text-[#D5DBEF]">
+                          Tự luận
+                        </span>
+                        <ToggleSwitch
+                          checked={draftOptions.written}
+                          onChange={() =>
+                            setDraftOptions((prev) => ({ ...prev, written: !prev.written }))
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-[14px] font-normal leading-[20px] text-[#282E3E] dark:text-[#D5DBEF]">
+                          Trắc nghiệm
+                        </span>
+                        <ToggleSwitch
+                          checked={draftOptions.multipleChoice}
+                          onChange={() =>
+                            setDraftOptions((prev) => ({
+                              ...prev,
+                              multipleChoice: !prev.multipleChoice,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
                   )}
-                </button>
-                {questionTypesOpen && (
-                  <div className="mt-4 space-y-[20px] pl-8">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-[14.5px] font-medium text-[#282E3E] dark:text-white">
-                        Tự luận
-                      </span>
-                      <ToggleSwitch
-                        checked={draftOptions.written}
-                        onChange={() =>
-                          setDraftOptions((prev) => ({ ...prev, written: !prev.written }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-[14.5px] font-medium text-[#282E3E] dark:text-white">
-                        Trắc nghiệm
-                      </span>
-                      <ToggleSwitch
-                        checked={draftOptions.multipleChoice}
-                        onChange={() =>
-                          setDraftOptions((prev) => ({
-                            ...prev,
-                            multipleChoice: !prev.multipleChoice,
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Section 2: Answer with */}
-              <div className="py-5">
-                <button
-                  type="button"
-                  onClick={() => setAnswerWithOpen((prev) => !prev)}
-                  className="w-full flex items-center justify-between text-left cursor-pointer"
-                >
-                  <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Trả lời bằng
-                  </span>
-                  {answerWithOpen ? (
-                    <ChevronUp className="w-5 h-5 text-[#586380]" />
-                  ) : (
-                    <ChevronDown className="w-5 h-5 text-[#586380]" />
-                  )}
-                </button>
-                {answerWithOpen && (
-                  <div className="mt-4 space-y-[20px] pl-8">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-[14.5px] font-medium text-[#282E3E] dark:text-white">
-                        Hình ảnh
-                      </span>
-                      <ToggleSwitch
-                        checked={draftOptions.answerPhotos}
-                        onChange={() =>
-                          setDraftOptions((prev) => ({
-                            ...prev,
-                            answerPhotos: !prev.answerPhotos,
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-[14.5px] font-medium text-[#282E3E] dark:text-white">
-                        {termLabel}
-                      </span>
-                      <ToggleSwitch
-                        checked={draftOptions.answerTerm}
-                        onChange={() =>
-                          setDraftOptions((prev) => ({ ...prev, answerTerm: !prev.answerTerm }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-[14.5px] font-medium text-[#282E3E] dark:text-white">
-                        {defLabel}
-                      </span>
-                      <ToggleSwitch
-                        checked={draftOptions.answerDef}
-                        onChange={() =>
-                          setDraftOptions((prev) => ({ ...prev, answerDef: !prev.answerDef }))
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Require 1 answer only */}
-              <div className="py-5 flex items-center justify-between gap-4">
-                <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Chỉ yêu cầu 1 đáp án
-                </span>
-                <ToggleSwitch
-                  checked={draftOptions.requireOneAnswer}
-                  onChange={() =>
-                    setDraftOptions((prev) => ({
-                      ...prev,
-                      requireOneAnswer: !prev.requireOneAnswer,
-                    }))
-                  }
-                />
-              </div>
-
-              {/* Retype correct answers */}
-              <div className="py-5 flex items-start justify-between gap-6">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Gõ lại đáp án đúng
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-                    Nếu trả lời sai câu hỏi tự luận, bạn sẽ được xem đáp án đúng và gõ lại trước khi sang câu tiếp theo. Chỉ áp dụng khi bật câu hỏi Tự luận.
-                  </p>
                 </div>
-                <ToggleSwitch
-                  checked={draftOptions.retypeCorrect}
-                  onChange={() =>
-                    setDraftOptions((prev) => ({
-                      ...prev,
-                      retypeCorrect: !prev.retypeCorrect,
-                    }))
-                  }
-                />
-              </div>
 
-              {/* Text to speech */}
-              <div className="py-5 flex items-center justify-between gap-4">
-                <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Đọc văn bản
-                </span>
-                <ToggleSwitch
-                  checked={draftOptions.textToSpeech}
-                  onChange={() =>
-                    setDraftOptions((prev) => ({
-                      ...prev,
-                      textToSpeech: !prev.textToSpeech,
-                    }))
-                  }
-                />
-              </div>
-
-              {/* Sound effects */}
-              <div className="py-5 flex items-center justify-between gap-4">
-                <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Hiệu ứng âm thanh
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraftOptions((prev) => ({ ...prev, soundEffects: !prev.soundEffects }))
-                  }
-                  aria-label="Bật tắt hiệu ứng âm thanh"
-                  className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                >
-                  {draftOptions.soundEffects ? (
-                    <Volume2 className="w-5 h-5" />
-                  ) : (
-                    <VolumeX className="w-5 h-5" />
+                {/* Section 2: Answer with */}
+                <div className="pt-[20px] pb-[34px]">
+                  <button
+                    type="button"
+                    onClick={() => setAnswerWithOpen((prev) => !prev)}
+                    className="font-hurme w-full flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <span className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Trả lời bằng
+                    </span>
+                    {answerWithOpen ? (
+                      <ChevronUp className="w-5 h-5 text-[#282E3E] dark:text-[#A8B1D1]" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-[#282E3E] dark:text-[#A8B1D1]" />
+                    )}
+                  </button>
+                  {answerWithOpen && (
+                    <div className="mt-[22px] space-y-[28px] pl-[32px]">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-[14px] font-normal leading-[20px] text-[#282E3E] dark:text-[#D5DBEF]">
+                          Hình ảnh
+                        </span>
+                        <ToggleSwitch
+                          checked={draftOptions.answerPhotos}
+                          onChange={() =>
+                            setDraftOptions((prev) => ({
+                              ...prev,
+                              answerPhotos: !prev.answerPhotos,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-[14px] font-normal leading-[20px] text-[#282E3E] dark:text-[#D5DBEF]">
+                          {termLabel}
+                        </span>
+                        <ToggleSwitch
+                          checked={draftOptions.answerTerm}
+                          onChange={() =>
+                            setDraftOptions((prev) => ({ ...prev, answerTerm: !prev.answerTerm }))
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-[14px] font-normal leading-[20px] text-[#282E3E] dark:text-[#D5DBEF]">
+                          {defLabel}
+                        </span>
+                        <ToggleSwitch
+                          checked={draftOptions.answerDef}
+                          onChange={() =>
+                            setDraftOptions((prev) => ({ ...prev, answerDef: !prev.answerDef }))
+                          }
+                        />
+                      </div>
+                    </div>
                   )}
-                </button>
-              </div>
-
-              {/* Disable AI features */}
-              <div className="py-5 flex items-start justify-between gap-6">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Tắt tính năng AI
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-                    Ngừng sử dụng AI để sinh câu hỏi và chấm câu trả lời tự luận. Câu hỏi sẽ lấy trực tiếp từ bộ thẻ của bạn.
-                  </p>
                 </div>
-                <ToggleSwitch
-                  checked={draftOptions.disableAi}
-                  onChange={() =>
-                    setDraftOptions((prev) => ({ ...prev, disableAi: !prev.disableAi }))
-                  }
-                />
+
+                {/* Require 1 answer only */}
+                <div className="py-[20px] flex items-center justify-between gap-4">
+                  <span className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                    Chỉ yêu cầu 1 đáp án
+                  </span>
+                  <ToggleSwitch
+                    checked={draftOptions.requireOneAnswer}
+                    onChange={() =>
+                      setDraftOptions((prev) => ({
+                        ...prev,
+                        requireOneAnswer: !prev.requireOneAnswer,
+                      }))
+                    }
+                  />
+                </div>
+
+                {/* Retype correct answers */}
+                <div className="py-[20px] flex items-start justify-between gap-6">
+                  <div>
+                    <div className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Nhập lại câu trả lời đúng
+                    </div>
+                    <p className="mt-2 text-[14px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-[20px]">
+                      Nếu bạn trả lời sai một câu hỏi tự luận, bạn sẽ nhìn thấy câu trả lời đúng và được yêu cầu nhập câu trả lời đó vào trước khi chuyển sang câu hỏi tiếp theo. Tính năng này chỉ khả dụng khi bật câu hỏi tự luận.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={draftOptions.retypeCorrect}
+                    onChange={() =>
+                      setDraftOptions((prev) => ({
+                        ...prev,
+                        retypeCorrect: !prev.retypeCorrect,
+                      }))
+                    }
+                  />
+                </div>
+
+                {/* Text to speech */}
+                <div className="py-[20px] flex items-center justify-between gap-4">
+                  <span className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                    Chuyển văn bản thành lời nói
+                  </span>
+                  <ToggleSwitch
+                    checked={draftOptions.textToSpeech}
+                    onChange={() =>
+                      setDraftOptions((prev) => ({
+                        ...prev,
+                        textToSpeech: !prev.textToSpeech,
+                      }))
+                    }
+                  />
+                </div>
+
+                {/* Sound effects */}
+                <div className="py-[20px] flex items-center justify-between gap-4">
+                  <span className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                    Hiệu ứng âm thanh
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftOptions((prev) => ({ ...prev, soundEffects: !prev.soundEffects }))
+                    }
+                    aria-label="Bật tắt hiệu ứng âm thanh"
+                    className="w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+                  >
+                    {draftOptions.soundEffects ? (
+                      <Volume2 className="w-5 h-5" />
+                    ) : (
+                      <VolumeX className="w-5 h-5" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Disable AI features */}
+                <div className="py-[20px] flex items-start justify-between gap-6">
+                  <div>
+                    <div className="text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Tắt các tính năng AI
+                    </div>
+                    <p className="mt-2 text-[14px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-[20px]">
+                      Ngừng sử dụng AI để tạo câu hỏi và chấm điểm câu trả lời viết. Câu hỏi được lấy trực tiếp từ học phần của bạn và câu trả lời được chấm điểm mà không cần AI.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={draftOptions.disableAi}
+                    onChange={() =>
+                      setDraftOptions((prev) => ({ ...prev, disableAi: !prev.disableAi }))
+                    }
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="px-7 sm:px-9 py-4 border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-end gap-3 bg-white dark:bg-[#202140]">
-              <button
-                type="button"
-                onClick={() => setOptionsOpen(false)}
-                className="h-10 px-6 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#2E3856] text-[#586380] dark:text-white text-sm font-bold cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveOptions}
-                className="h-10 px-6 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-sm font-bold cursor-pointer"
-              >
-                Lưu
-              </button>
+            <div className="px-[32px] pt-[17px] pb-[16px] border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-between gap-4 bg-white dark:bg-[#202140]">
+              <div>
+                {phase === 'playing' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      finishBlocksGame();
+                    }}
+                    className="font-hurme text-[16px] font-semibold leading-[24px] text-[#B00020] hover:text-[#8E001A] dark:text-[#F87171] dark:hover:text-[#FCA5A5] text-left transition cursor-pointer"
+                  >
+                    Kết thúc
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-[16px]">
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen(false)}
+                  className="font-hurme h-[40px] px-[20px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#2E3856] dark:hover:bg-[#3A466B] text-[#586380] dark:text-white text-[14px] font-semibold transition cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveOptions}
+                  className="font-hurme h-[40px] px-[20px] rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer"
+                >
+                  Lưu
+                </button>
+              </div>
             </div>
           </div>
         </div>

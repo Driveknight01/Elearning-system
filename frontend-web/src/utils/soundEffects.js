@@ -3,6 +3,7 @@
  */
 
 let audioCtx = null;
+let sharedMasterBus = null;
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -10,11 +11,33 @@ function getAudioContext() {
   if (!Ctx) return null;
   if (!audioCtx) {
     audioCtx = new Ctx();
+    sharedMasterBus = null;
   }
   if (audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
+}
+
+/**
+ * Ensures AudioContext is resumed and running before scheduling Web Audio nodes.
+ * Prevents silent playback on browsers where AudioContext.resume() resolves asynchronously.
+ */
+function withAudioReady(callback) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'running') {
+    callback(ctx);
+    return;
+  }
+  ctx
+    .resume()
+    .then(() => {
+      if (ctx.state === 'running') {
+        callback(ctx);
+      }
+    })
+    .catch(() => {});
 }
 
 function playTone(freq, startOffsetSec, durationSec, type = 'sine', gainPeak = 0.08) {
@@ -75,20 +98,28 @@ export function unlockAudio() {
 }
 
 function createMasterBus(ctx) {
+  if (sharedMasterBus && sharedMasterBus.context === ctx) {
+    return sharedMasterBus;
+  }
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.95, ctx.currentTime);
+
   const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.setValueAtTime(-14, ctx.currentTime);
-  compressor.knee.setValueAtTime(18, ctx.currentTime);
-  compressor.ratio.setValueAtTime(6, ctx.currentTime);
+  compressor.threshold.setValueAtTime(-10, ctx.currentTime);
+  compressor.knee.setValueAtTime(14, ctx.currentTime);
+  compressor.ratio.setValueAtTime(4, ctx.currentTime);
   compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-  compressor.release.setValueAtTime(0.18, ctx.currentTime);
+  compressor.release.setValueAtTime(0.14, ctx.currentTime);
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(5200, ctx.currentTime);
+  filter.frequency.setValueAtTime(6800, ctx.currentTime);
 
-  filter.connect(compressor);
+  filter.connect(masterGain);
+  masterGain.connect(compressor);
   compressor.connect(ctx.destination);
-  return filter;
+  sharedMasterBus = filter;
+  return sharedMasterBus;
 }
 
 function playRichNote(ctx, bus, freq, startOffsetSec, durationSec, gainPeak = 0.38) {
@@ -462,73 +493,135 @@ export function playMatchVictorySound() {
 }
 
 /* ============================================================================
- * Blast Space Shooter Audio Engine
+ * Blast Deep-Space Ambient Synth Soundtrack
+ * - Warm ethereal space pad chords (Am -> F -> C -> G)
+ * - Soft pulsing sci-fi sub-bass
+ * - Twinkling high-register celestial arpeggio chimes
  * ========================================================================== */
 
 let blastBgmIntervalId = null;
 let blastBgmMasterGain = null;
 let blastBgmStep = 0;
 
-const BLAST_BASS_SEQ = [
-  110.0, 110.0, 164.81, 110.0, 130.81, 130.81, 196.0, 130.81,
-  146.83, 146.83, 220.0, 146.83, 130.81, 146.83, 164.81, 196.0,
+// 4-bar atmospheric space progression: Am -> Fmaj7 -> Cmaj7 -> G6
+const BLAST_PAD_CHORDS = [
+  [220.0, 261.63, 329.63, 493.88], // Am9
+  [174.61, 220.0, 261.63, 329.63], // Fmaj7
+  [130.81, 196.0, 246.94, 329.63], // Cmaj7
+  [196.0, 246.94, 293.66, 329.63], // G6
 ];
 
-const BLAST_ARP_SEQ = [
-  440.0, 523.25, 659.25, 880.0, 523.25, 659.25, 783.99, 1046.5,
-  587.33, 698.46, 880.0, 1174.66, 659.25, 783.99, 987.77, 1318.51,
+const BLAST_SUB_BASS = [
+  110.0, 0, 110.0, 0, 110.0, 0, 130.81, 0,
+  87.31, 0, 87.31, 0, 87.31, 0, 98.0, 0,
+  65.41, 0, 65.41, 0, 98.0, 0, 130.81, 0,
+  98.0, 0, 98.0, 0, 123.47, 0, 146.83, 0,
 ];
+
+const BLAST_COSMIC_ARP = [
+  440.0, 523.25, 659.25, 987.77, 659.25, 523.25, 880.0, 0,
+  349.23, 523.25, 659.25, 880.0, 659.25, 440.0, 698.46, 0,
+  523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 987.77, 0,
+  392.0, 493.88, 587.33, 880.0, 783.99, 587.33, 659.25, 0,
+];
+
+function triggerBlastSpacePad(ctx, masterBus, freqs) {
+  const now = ctx.currentTime + 0.02;
+  const dur = 1.9;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(520, now);
+  filter.frequency.linearRampToValueAtTime(980, now + dur * 0.5);
+  filter.frequency.linearRampToValueAtTime(420, now + dur);
+
+  const padGain = ctx.createGain();
+  padGain.gain.setValueAtTime(0.0001, now);
+  padGain.gain.exponentialRampToValueAtTime(0.09, now + 0.45);
+  padGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  filter.connect(padGain).connect(masterBus);
+
+  freqs.forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(f, now);
+    osc.detune.setValueAtTime(idx % 2 === 0 ? -4 : 4, now);
+    osc.connect(filter);
+    osc.start(now);
+    osc.stop(now + dur + 0.06);
+  });
+}
 
 function triggerBlastBgmStep(ctx, masterBus) {
-  const idx = blastBgmStep % BLAST_BASS_SEQ.length;
+  const idx = blastBgmStep % BLAST_COSMIC_ARP.length;
   blastBgmStep += 1;
   const now = ctx.currentTime + 0.02;
 
-  const bassOsc = ctx.createOscillator();
-  const bassFilter = ctx.createBiquadFilter();
-  const bassGain = ctx.createGain();
-  bassOsc.type = 'sawtooth';
-  bassOsc.frequency.setValueAtTime(BLAST_BASS_SEQ[idx], now);
-  bassFilter.type = 'lowpass';
-  bassFilter.frequency.setValueAtTime(620, now);
-  bassFilter.frequency.exponentialRampToValueAtTime(200, now + 0.15);
-  bassGain.gain.setValueAtTime(0.0001, now);
-  bassGain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
-  bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-  bassOsc.connect(bassFilter).connect(bassGain).connect(masterBus);
-  bassOsc.start(now);
-  bassOsc.stop(now + 0.18);
+  // Ethereal space pad chord at the start of each 8-step bar
+  if (idx % 8 === 0) {
+    const chordIdx = Math.floor(idx / 8) % BLAST_PAD_CHORDS.length;
+    triggerBlastSpacePad(ctx, masterBus, BLAST_PAD_CHORDS[chordIdx]);
+  }
 
-  if (idx % 2 === 0) {
+  // Deep smooth sci-fi sub-bass pulse
+  const bassFreq = BLAST_SUB_BASS[idx];
+  if (bassFreq > 0) {
+    const bassOsc = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bassOsc.type = 'sine';
+    bassOsc.frequency.setValueAtTime(bassFreq, now);
+    bassGain.gain.setValueAtTime(0.0001, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.24, now + 0.03);
+    bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    bassOsc.connect(bassGain).connect(masterBus);
+    bassOsc.start(now);
+    bassOsc.stop(now + 0.36);
+  }
+
+  // Floating celestial bell arpeggio
+  const arpFreq = BLAST_COSMIC_ARP[idx];
+  if (arpFreq > 0) {
     const arpOsc = ctx.createOscillator();
+    const arpHarm = ctx.createOscillator();
     const arpGain = ctx.createGain();
-    arpOsc.type = 'triangle';
-    arpOsc.frequency.setValueAtTime(BLAST_ARP_SEQ[idx], now);
+    arpOsc.type = 'sine';
+    arpOsc.frequency.setValueAtTime(arpFreq, now);
+    arpHarm.type = 'sine';
+    arpHarm.frequency.setValueAtTime(arpFreq * 2, now);
+
+    const harmGain = ctx.createGain();
+    harmGain.gain.setValueAtTime(0.18, now);
+
     arpGain.gain.setValueAtTime(0.0001, now);
-    arpGain.gain.exponentialRampToValueAtTime(0.11, now + 0.01);
-    arpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-    arpOsc.connect(arpGain).connect(masterBus);
+    arpGain.gain.exponentialRampToValueAtTime(0.13, now + 0.018);
+    arpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+    arpOsc.connect(arpGain);
+    arpHarm.connect(harmGain).connect(arpGain);
+    arpGain.connect(masterBus);
     arpOsc.start(now);
-    arpOsc.stop(now + 0.16);
+    arpHarm.start(now);
+    arpOsc.stop(now + 0.45);
+    arpHarm.stop(now + 0.45);
   }
 }
 
 export function startBlastBgm() {
   if (blastBgmIntervalId !== null) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  withAudioReady((ctx) => {
+    if (blastBgmIntervalId !== null) return;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.32, ctx.currentTime);
+    masterGain.connect(ctx.destination);
+    blastBgmMasterGain = masterGain;
+    blastBgmStep = 0;
 
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(0.28, ctx.currentTime);
-  masterGain.connect(ctx.destination);
-  blastBgmMasterGain = masterGain;
-  blastBgmStep = 0;
-
-  triggerBlastBgmStep(ctx, masterGain);
-  blastBgmIntervalId = window.setInterval(() => {
-    if (!blastBgmMasterGain) return;
-    triggerBlastBgmStep(ctx, blastBgmMasterGain);
-  }, 175);
+    triggerBlastBgmStep(ctx, masterGain);
+    blastBgmIntervalId = window.setInterval(() => {
+      if (!blastBgmMasterGain) return;
+      triggerBlastBgmStep(ctx, blastBgmMasterGain);
+    }, 220);
+  });
 }
 
 export function stopBlastBgm() {
@@ -668,4 +761,257 @@ export function playRockThudSound() {
   } catch {
     // ignore WebAudio errors
   }
+}
+
+/* ============================================================================
+ * Blocks Game Studio Audio Set (Crisp, prominent, tactile Web Audio SFX)
+ * - playBlocksCorrectSound: Bright crystalline "Ting!" chime
+ * - playBlocksWrongSound: Clear, punchy descending wrong tone
+ * - playBlocksPickupSound: Snappy upward pop when grabbing a block
+ * - playBlocksPlaceSound: Chunky tactile snap-thud when dropping a block
+ * - playBlocksLineClearSound: Rapid rising bubble pops + combo sparkle
+ * - playBlocksNoMoreMovesSound: Crisp double "Ting-Ting!" when out of moves
+ * ========================================================================== */
+
+/**
+ * Bright, prominent crystalline "Ting!" bell chime for correct Blocks answers.
+ */
+export function playBlocksCorrectSound() {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.005;
+
+      // Quick leading sparkle note (E6)
+      playRichNote(ctx, bus, 1318.51, 0.005, 0.16, 0.45);
+      // Main resonant bell "TING!" (A6)
+      playRichNote(ctx, bus, 1760.0, 0.06, 0.46, 0.56);
+
+      // Pure crystalline bell overtone shimmer
+      const bellOsc = ctx.createOscillator();
+      const bellGain = ctx.createGain();
+      bellOsc.type = 'sine';
+      bellOsc.frequency.setValueAtTime(3520.0, now + 0.055);
+      bellGain.gain.setValueAtTime(0.0001, now + 0.055);
+      bellGain.gain.exponentialRampToValueAtTime(0.24, now + 0.065);
+      bellGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+      bellOsc.connect(bellGain).connect(bus);
+      bellOsc.start(now + 0.055);
+      bellOsc.stop(now + 0.47);
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
+}
+
+/**
+ * Clear, punchy double-drop buzz/thud for wrong Blocks answers.
+ */
+export function playBlocksWrongSound() {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.005;
+
+      const triggerDrop = (startOffset, fStart, fEnd, dur, peak) => {
+        const t = now + startOffset;
+        const oscSaw = ctx.createOscillator();
+        const oscTri = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        oscSaw.type = 'sawtooth';
+        oscTri.type = 'triangle';
+        oscSaw.frequency.setValueAtTime(fStart, t);
+        oscSaw.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
+        oscTri.frequency.setValueAtTime(fStart * 0.5, t);
+        oscTri.frequency.exponentialRampToValueAtTime(fEnd * 0.5, t + dur);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(980, t);
+        filter.frequency.exponentialRampToValueAtTime(380, t + dur);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        oscSaw.connect(filter);
+        oscTri.connect(filter);
+        filter.connect(gain).connect(bus);
+
+        oscSaw.start(t);
+        oscTri.start(t);
+        oscSaw.stop(t + dur + 0.02);
+        oscTri.stop(t + dur + 0.02);
+      };
+
+      triggerDrop(0.0, 265, 220, 0.13, 0.42);
+      triggerDrop(0.11, 198, 145, 0.22, 0.46);
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
+}
+
+/**
+ * Crisp, tactile upward "pop-lift" when picking up a polyomino block.
+ */
+export function playBlocksPickupSound() {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.004;
+
+      const popOsc = ctx.createOscillator();
+      const popGain = ctx.createGain();
+      popOsc.type = 'sine';
+      popOsc.frequency.setValueAtTime(320, now);
+      popOsc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+
+      popGain.gain.setValueAtTime(0.0001, now);
+      popGain.gain.exponentialRampToValueAtTime(0.42, now + 0.01);
+      popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+
+      popOsc.connect(popGain).connect(bus);
+      popOsc.start(now);
+      popOsc.stop(now + 0.075);
+
+      const clickOsc = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      clickOsc.type = 'triangle';
+      clickOsc.frequency.setValueAtTime(1220, now);
+      clickOsc.frequency.exponentialRampToValueAtTime(660, now + 0.022);
+
+      clickGain.gain.setValueAtTime(0.0001, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.22, now + 0.004);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+
+      clickOsc.connect(clickGain).connect(bus);
+      clickOsc.start(now);
+      clickOsc.stop(now + 0.032);
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
+}
+
+/**
+ * Chunky, satisfying snap-thud when placing a block onto the 8x8 grid.
+ */
+export function playBlocksPlaceSound() {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.004;
+
+      const thumpOsc = ctx.createOscillator();
+      const thumpGain = ctx.createGain();
+      thumpOsc.type = 'sine';
+      thumpOsc.frequency.setValueAtTime(230, now);
+      thumpOsc.frequency.exponentialRampToValueAtTime(76, now + 0.075);
+
+      thumpGain.gain.setValueAtTime(0.0001, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.54, now + 0.008);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.092);
+
+      thumpOsc.connect(thumpGain).connect(bus);
+      thumpOsc.start(now);
+      thumpOsc.stop(now + 0.1);
+
+      const snapOsc = ctx.createOscillator();
+      const snapGain = ctx.createGain();
+      snapOsc.type = 'triangle';
+      snapOsc.frequency.setValueAtTime(940, now);
+      snapOsc.frequency.exponentialRampToValueAtTime(430, now + 0.036);
+
+      snapGain.gain.setValueAtTime(0.0001, now);
+      snapGain.gain.exponentialRampToValueAtTime(0.32, now + 0.005);
+      snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+      snapOsc.connect(snapGain).connect(bus);
+      snapOsc.start(now);
+      snapOsc.stop(now + 0.052);
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
+}
+
+/**
+ * Juicy rising bubble-pop cascade synced with clearing cells + combo sparkle chord.
+ */
+export function playBlocksLineClearSound(linesCount = 1, clearedCellsCount = 8) {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.01;
+      const pops = Math.min(16, Math.max(4, Number(clearedCellsCount) || 8));
+      const comboBoost = Math.min(3, Math.max(1, Number(linesCount) || 1));
+
+      // Rapid rising bubble pops ("bloop-pop-pop-pop!") synced to +10 wave
+      for (let i = 0; i < pops; i += 1) {
+        const t = now + i * 0.068;
+        const startFreq = 340 * Math.pow(1.065, i);
+        const peakFreq = Math.min(2200, startFreq * 2.15);
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(peakFreq, t + 0.055);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.38, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.072);
+
+        osc.connect(gain).connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      }
+
+      // Celebratory chime bloom right after the bubble cascade
+      const finaleOffset = Math.min(0.45, pops * 0.055);
+      playRichNote(ctx, bus, 1046.5, finaleOffset, 0.28, 0.36); // C6
+      playRichNote(ctx, bus, 1318.51, finaleOffset + 0.06, 0.34, 0.4); // E6
+      if (comboBoost >= 2) {
+        playRichNote(ctx, bus, 1567.98, finaleOffset + 0.12, 0.42, 0.44); // G6
+        playRichNote(ctx, bus, 2093.0, finaleOffset + 0.18, 0.52, 0.46); // C7
+      } else {
+        playRichNote(ctx, bus, 1567.98, finaleOffset + 0.12, 0.4, 0.38); // G6
+      }
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
+}
+
+/**
+ * Crisp double bell "Ting-Ting!" notification when no more moves remain.
+ */
+export function playBlocksNoMoreMovesSound() {
+  withAudioReady((ctx) => {
+    try {
+      const bus = createMasterBus(ctx);
+      const now = ctx.currentTime + 0.005;
+
+      const triggerTing = (offsetSec, freq) => {
+        playRichNote(ctx, bus, freq, offsetSec, 0.38, 0.46);
+        const overtone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(freq * 2, now + offsetSec);
+        gain.gain.setValueAtTime(0.0001, now + offsetSec);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + offsetSec + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offsetSec + 0.34);
+        overtone.connect(gain).connect(bus);
+        overtone.start(now + offsetSec);
+        overtone.stop(now + offsetSec + 0.38);
+      };
+
+      triggerTing(0.0, 1174.66); // D6 "Ting"
+      triggerTing(0.18, 1567.98); // G6 "Ting!"
+    } catch {
+      // ignore WebAudio errors
+    }
+  });
 }

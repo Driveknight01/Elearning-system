@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Link,
   useNavigate,
@@ -18,6 +19,7 @@ import {
   Lightbulb,
   Loader2,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   RotateCw,
@@ -33,6 +35,7 @@ import studyApi from '../api/studyApi';
 import FlashcardOptionsModal from '../components/study/FlashcardOptionsModal';
 import FlashcardStudySummary from '../components/study/FlashcardStudySummary';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
+import EditFlashcardModal from '../components/sets/EditFlashcardModal';
 import {
   StudyFriendsHeaderButton,
   StudyFriendsOverlay,
@@ -43,6 +46,92 @@ import {
   fetchCurrentUserFriendsCheckpoint,
   syncProgressToServer,
 } from '../utils/studyFriendsSession';
+import {
+  isFormulaFace,
+  loadSetRichHtmlMap,
+  parseCardMedia,
+  sanitizeCardRichHtml,
+  saveCardRichHtml,
+} from '../utils/cardMediaHelper';
+
+function getTodayLocalDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function shouldShowFsrsPlanToday(userId, setId) {
+  if (!setId) return false;
+  try {
+    const key = `smartflash_fsrs_plan_seen_${userId || 'guest'}_${setId}`;
+    return localStorage.getItem(key) !== getTodayLocalDateKey();
+  } catch {
+    return true;
+  }
+}
+
+function markFsrsPlanSeenToday(userId, setId) {
+  if (!setId) return;
+  try {
+    const key = `smartflash_fsrs_plan_seen_${userId || 'guest'}_${setId}`;
+    localStorage.setItem(key, getTodayLocalDateKey());
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function hasEverStudiedSortingMode(userId) {
+  try {
+    return localStorage.getItem(`smartflash_studied_sort_modes_${userId || 'guest'}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markStudiedSortingMode(userId) {
+  try {
+    localStorage.setItem(`smartflash_studied_sort_modes_${userId || 'guest'}`, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function StudyGearIcon({ className = 'w-[23px] h-[23px]' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function StudyKeyboardIcon({ className = 'w-[22px] h-[22px]' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <circle cx="13.5" cy="12" r="10.2" fill="#FFE675" fillOpacity="0.9" />
+      <rect x="2" y="5.5" width="20" height="13" rx="2.6" stroke="#586380" strokeWidth="1.65" />
+      <rect x="4.8" y="8.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="8" y="8.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="11" y="8.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="14" y="8.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="17.2" y="8.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="4.8" y="11.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="8" y="11.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="11" y="11.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="14" y="11.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="17.2" y="11.3" width="2" height="1.9" rx="0.45" fill="#586380" />
+      <rect x="7.4" y="14.6" width="9.2" height="1.8" rx="0.6" fill="#586380" />
+    </svg>
+  );
+}
 import { LearnModeIcon as DetailLearnModeIcon } from '../components/sets/StudyModeSelector';
 import { useAuthStore } from '../store/useAuthStore';
 import { recordCardStudyExposure } from '../utils/cardStatsStorage';
@@ -337,6 +426,70 @@ export default function FlashcardStudyPage() {
   const [hintRevealed, setHintRevealed] = useState(false);
   const [hasFlippedOnce, setHasFlippedOnce] = useState(false);
   const [autoPlayActive, setAutoPlayActive] = useState(false);
+  const [richHtmlMap, setRichHtmlMap] = useState({});
+  const [zoomPreview, setZoomPreview] = useState({
+    open: false,
+    expanded: false,
+    src: '',
+    alt: '',
+    fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+  });
+  const zoomCloseTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (setDetail?.id) {
+      setRichHtmlMap(loadSetRichHtmlMap(setDetail.id));
+    }
+  }, [setDetail?.id]);
+
+  const closeImageZoom = useCallback(() => {
+    setZoomPreview((prev) => (prev.open ? { ...prev, expanded: false } : prev));
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    zoomCloseTimerRef.current = setTimeout(() => {
+      setZoomPreview({
+        open: false,
+        expanded: false,
+        src: '',
+        alt: '',
+        fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+      });
+    }, 220);
+  }, []);
+
+  const openImageZoom = (src, alt, imgEl) => {
+    if (!src) return;
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    let fromTransform = 'translate3d(0, 0, 0) scale(0.25)';
+    if (imgEl && typeof window !== 'undefined') {
+      const rect = imgEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const targetWidth = Math.min(920, vw * 0.82);
+      const dx = rect.left + rect.width / 2 - vw / 2;
+      const dy = rect.top + rect.height / 2 - vh / 2;
+      const scale = Math.max(0.14, Math.min(0.55, rect.width / targetWidth));
+      fromTransform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${scale.toFixed(3)})`;
+    }
+    setZoomPreview({ open: true, expanded: false, src, alt: alt || '', fromTransform });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setZoomPreview((prev) => (prev.open ? { ...prev, expanded: true } : prev));
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!zoomPreview.open) return undefined;
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closeImageZoom();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [zoomPreview.open, closeImageZoom]);
+
+  useEffect(() => () => {
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+  }, []);
 
   // Basic sorting & FSRS session counters
   const [knowCardIds, setKnowCardIds] = useState([]);
@@ -391,6 +544,10 @@ export default function FlashcardStudyPage() {
   const [optionsModalOpen, setOptionsModalOpen] = useState(false);
   const [fsrsPlanModalOpen, setFsrsPlanModalOpen] = useState(false);
   const [swipeAnim, setSwipeAnim] = useState(null);
+  const [dragX, setDragX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const pointerStartRef = useRef(null);
+  const didDragRef = useRef(false);
   const [showCheckpoint, setShowCheckpoint] = useState(false);
   const [checkpointShown, setCheckpointShown] = useState(false);
 
@@ -477,7 +634,14 @@ export default function FlashcardStudyPage() {
             initialStarred = starRes.value?.data?.starredCardIds || [];
           }
           if (!cancelled && interRes.status === 'fulfilled') {
-            serverResume = interRes.value?.data?.resumeStateJson?.flashcardSorting || null;
+            const rJson = interRes.value?.data?.resumeStateJson;
+            serverResume = rJson?.flashcardSorting || null;
+            if (!serverResume && typeof rJson?.currentCardIndex === 'number') {
+              serverResume = {
+                sortingMode: 'browsing',
+                currentIndex: rJson.currentCardIndex,
+              };
+            }
           }
         }
 
@@ -542,17 +706,39 @@ export default function FlashcardStudyPage() {
         } else if (requestedMode === 'browsing' || requestedMode === 'basic') {
           setSortingMode(requestedMode);
           const validIds = new Set(defaultQueue);
-          const restoredStill =
-            saved?.sortingMode === 'basic'
-              ? (saved.stillLearningCardIds || []).filter((cid) => validIds.has(cid))
+          const sameModeSaved =
+            saved && (saved.sortingMode === requestedMode || (!saved.sortingMode && requestedMode === 'browsing'))
+              ? saved
+              : null;
+          const restoredQueue = Array.isArray(sameModeSaved?.queueIds)
+            ? sameModeSaved.queueIds.filter((cid) => validIds.has(cid))
+            : [];
+          const activeQueue = restoredQueue.length > 0 ? restoredQueue : defaultQueue;
+          const restoredKnow =
+            requestedMode === 'basic'
+              ? (sameModeSaved?.knowCardIds || []).filter((cid) => validIds.has(cid))
               : [];
-          if (requestedMode === 'basic' && saved?.completed && restoredStill.length > 0) {
+          const restoredStill =
+            requestedMode === 'basic'
+              ? (sameModeSaved?.stillLearningCardIds || []).filter((cid) => validIds.has(cid))
+              : [];
+
+          if (requestedMode === 'basic' && sameModeSaved?.completed && restoredStill.length > 0) {
             setQueueIds(restoredStill);
             setCurrentIndex(0);
             setKnowCardIds([]);
             setStillLearningCardIds([]);
             setSessionCompleted(false);
             showToast(`Tiếp tục ôn ${restoredStill.length} thẻ bạn chưa thuộc từ lần trước`, 'info');
+          } else if (sameModeSaved) {
+            setQueueIds(activeQueue);
+            const safeIdx = Math.min(sameModeSaved.currentIndex || 0, Math.max(0, activeQueue.length - 1));
+            setCurrentIndex(Math.max(0, safeIdx));
+            setKnowCardIds(restoredKnow);
+            setStillLearningCardIds(restoredStill);
+            setSessionCompleted(
+              Boolean(sameModeSaved.completed && restoredStill.length === 0 && requestedMode === 'basic')
+            );
           } else {
             setQueueIds(defaultQueue);
             setCurrentIndex(0);
@@ -615,7 +801,7 @@ export default function FlashcardStudyPage() {
 
   // Load FSRS smart session when switching into 'fsrs' mode
   const loadFsrsSession = useCallback(
-    async (starredFilter = studyStarredOnly) => {
+    async (starredFilter = studyStarredOnly, { forceFreshAll = false } = {}) => {
       if (!setDetail?.id || !isAuthenticated) return;
       setFsrsLoading(true);
       try {
@@ -629,10 +815,46 @@ export default function FlashcardStudyPage() {
         const smartCards = session?.cards || [];
         const map = {};
         smartCards.forEach((sc) => {
-          map[sc.cardId] = sc;
+          map[sc.cardId] = forceFreshAll ? { ...sc, state: 'NEW' } : sc;
         });
-        const limitedIds = filterFsrsCardIdsByNewLimit(smartCards, newCardsPerDay);
-        setFsrsSessionCards(smartCards);
+
+        // Cards that actually need study today (due, new, or weak); REVIEW_EXTRA means already graduated for future days
+        const actionableCards = forceFreshAll
+          ? smartCards
+          : smartCards.filter(
+              (sc) => sc.due || !sc.state || sc.state === 'NEW' || sc.priorityReason !== 'REVIEW_EXTRA'
+            );
+
+        if (!forceFreshAll && smartCards.length > 0 && actionableCards.length === 0) {
+          // All cards in this set are already mastered/scheduled for future days -> go straight to completion screen
+          const allIds = smartCards.map((sc) => sc.cardId);
+          setFsrsSessionCards(smartCards);
+          setFsrsCardMap(map);
+          setQueueIds(allIds);
+          setFsrsInitialCount(allIds.length);
+          setFsrsGraduatedIds(allIds);
+          setFsrsRelearningIds([]);
+          setKnowCardIds(allIds);
+          setStillLearningCardIds([]);
+          setUndoStack([]);
+          setCurrentIndex(0);
+          resetFlipToFrontInstant();
+          setFsrsPlanModalOpen(false);
+          setSessionCompleted(true);
+          try {
+            const masteryRes = await studyApi.getSetMastery(
+              setDetail.id,
+              queryToken || setDetail.shareToken
+            );
+            setMasterySummary(masteryRes?.data || null);
+          } catch {
+            setMasterySummary(null);
+          }
+          return;
+        }
+
+        const limitedIds = filterFsrsCardIdsByNewLimit(actionableCards, newCardsPerDay);
+        setFsrsSessionCards(actionableCards);
         setFsrsCardMap(map);
         setQueueIds(limitedIds);
         setFsrsInitialCount(limitedIds.length);
@@ -667,8 +889,12 @@ export default function FlashcardStudyPage() {
   useEffect(() => {
     if (sortingMode === 'fsrs' && setDetail?.id && isAuthenticated) {
       loadFsrsSession(studyStarredOnly);
+      if (shouldShowFsrsPlanToday(user?.id, setDetail.id)) {
+        setFsrsPlanModalOpen(true);
+        markFsrsPlanSeenToday(user?.id, setDetail.id);
+      }
     }
-  }, [sortingMode, setDetail?.id, isAuthenticated, studyStarredOnly]);
+  }, [sortingMode, setDetail?.id, isAuthenticated, studyStarredOnly, user?.id]);
 
   const handleChangeNewCardsPerDay = useCallback(
     (nextLimit) => {
@@ -728,8 +954,33 @@ export default function FlashcardStudyPage() {
               {
                 studyMode: 'FLASHCARDS',
                 resumeStateJson: {
+                  activeFlashcardSubmode: snapshot.sortingMode,
                   currentCardIndex: snapshot.currentIndex,
                   flashcardSorting: snapshot,
+                  ...(snapshot.sortingMode === 'basic'
+                    ? { flashcardBasicSorting: snapshot }
+                    : {}),
+                },
+              },
+              queryToken || setDetail.shareToken
+            )
+            .catch(() => {});
+        }, 350);
+      } else if (
+        !friends.isFriendsMode &&
+        isAuthenticated &&
+        snapshot.sortingMode === 'fsrs'
+      ) {
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+          flashcardApi
+            .saveResumeState(
+              setDetail.id,
+              {
+                studyMode: 'FLASHCARDS',
+                resumeStateJson: {
+                  activeFlashcardSubmode: 'fsrs',
+                  fsrsCurrentIndex: snapshot.currentIndex,
                 },
               },
               queryToken || setDetail.shareToken
@@ -757,7 +1008,7 @@ export default function FlashcardStudyPage() {
   );
 
   useEffect(() => {
-    if (!loading && setDetail?.id && sortingMode !== 'fsrs') {
+    if (!loading && setDetail?.id) {
       persistStudyState();
     }
   }, [
@@ -847,6 +1098,10 @@ export default function FlashcardStudyPage() {
 
   const handleFlip = useCallback(() => {
     if (!currentCard || showBothSides || swipeAnim) return;
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
     setHasFlippedOnce(true);
     setFlipCount((c) => c + 1);
   }, [currentCard, showBothSides, swipeAnim]);
@@ -866,7 +1121,7 @@ export default function FlashcardStudyPage() {
       setCurrentIndex(nextIdx);
       resetFlipToFrontInstant();
       cardStartTimeRef.current = Date.now();
-      if (delta > 0 && checkpointThresholdIndex > 0 && nextIdx === checkpointThresholdIndex && !checkpointShown) {
+      if (delta > 0 && checkpointThresholdIndex > 0 && nextIdx === checkpointThresholdIndex && !checkpointShown && !hasEverStudiedSortingMode(user?.id)) {
         setCheckpointShown(true);
         setShowCheckpoint(true);
       }
@@ -882,6 +1137,7 @@ export default function FlashcardStudyPage() {
       if (setDetail?.id) {
         recordCardStudyExposure(user?.id, setDetail.id, currentCard.id, isKnow);
       }
+      markStudiedSortingMode(user?.id);
 
       setSwipeAnim({
         dir: isKnow ? 'right' : 'left',
@@ -918,7 +1174,7 @@ export default function FlashcardStudyPage() {
           setSlideDirection('animate-slide-next');
           setSlideKey((k) => k + 1);
           setCurrentIndex(nextIdx);
-          if (checkpointThresholdIndex > 0 && nextIdx === checkpointThresholdIndex && !checkpointShown) {
+          if (checkpointThresholdIndex > 0 && nextIdx === checkpointThresholdIndex && !checkpointShown && !hasEverStudiedSortingMode(user?.id)) {
             setCheckpointShown(true);
             setShowCheckpoint(true);
           }
@@ -946,6 +1202,7 @@ export default function FlashcardStudyPage() {
       if (setDetail?.id) {
         recordCardStudyExposure(user?.id, setDetail.id, currentCard.id, ratingCode >= 3);
       }
+      markStudiedSortingMode(user?.id);
       const graduated = willFsrsGraduate(currentFsrsInfo, ratingCode);
       const btnMeta = FSRS_BUTTONS.find((b) => b.code === ratingCode) || FSRS_BUTTONS[2];
       const intervalLabel =
@@ -1013,6 +1270,10 @@ export default function FlashcardStudyPage() {
         ]);
 
         let updatedQueue = queueIds;
+        let nextKnowIds = knowCardIds;
+        let nextStillIds = stillLearningCardIds;
+        let nextGradIds = fsrsGraduatedIds;
+
         if (!graduated) {
           const offset = ratingCode === 1 ? 3 : ratingCode === 2 ? 4 : 6;
           const insertAt = Math.min(queueIds.length, currentIndex + offset);
@@ -1023,26 +1284,57 @@ export default function FlashcardStudyPage() {
           setFsrsRelearningIds((prev) =>
             prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
           );
-          setFsrsGraduatedIds((prev) => prev.filter((cid) => cid !== currentCard.id));
-          setStillLearningCardIds((prev) =>
-            prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
-          );
-          setKnowCardIds((prev) => prev.filter((cid) => cid !== currentCard.id));
+          nextGradIds = fsrsGraduatedIds.filter((cid) => cid !== currentCard.id);
+          setFsrsGraduatedIds(nextGradIds);
+          nextStillIds = stillLearningCardIds.includes(currentCard.id)
+            ? stillLearningCardIds
+            : [...stillLearningCardIds, currentCard.id];
+          setStillLearningCardIds(nextStillIds);
+          nextKnowIds = knowCardIds.filter((cid) => cid !== currentCard.id);
+          setKnowCardIds(nextKnowIds);
         } else {
           const hadRelearnBefore = stillLearningCardIds.includes(currentCard.id);
           setFsrsRelearningIds((prev) => prev.filter((cid) => cid !== currentCard.id));
-          setFsrsGraduatedIds((prev) =>
-            prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
-          );
+          nextGradIds = fsrsGraduatedIds.includes(currentCard.id)
+            ? fsrsGraduatedIds
+            : [...fsrsGraduatedIds, currentCard.id];
+          setFsrsGraduatedIds(nextGradIds);
           if (ratingCode >= 3 && !hadRelearnBefore) {
-            setKnowCardIds((prev) =>
-              prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
-            );
+            nextKnowIds = knowCardIds.includes(currentCard.id)
+              ? knowCardIds
+              : [...knowCardIds, currentCard.id];
+            setKnowCardIds(nextKnowIds);
           } else if (ratingCode <= 2 && !hadRelearnBefore) {
-            setStillLearningCardIds((prev) =>
-              prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
-            );
+            nextStillIds = stillLearningCardIds.includes(currentCard.id)
+              ? stillLearningCardIds
+              : [...stillLearningCardIds, currentCard.id];
+            setStillLearningCardIds(nextStillIds);
           }
+        }
+
+        const nextIdx = currentIndex + 1;
+        const isFsrsSessionDone = nextIdx >= updatedQueue.length;
+
+        if (!friends.isFriendsMode && isAuthenticated && setDetail?.id) {
+          flashcardApi
+            .saveResumeState(
+              setDetail.id,
+              {
+                studyMode: 'FLASHCARDS',
+                resumeStateJson: {
+                  activeFlashcardSubmode: 'fsrs',
+                  fsrsProgress: {
+                    completedCount: nextGradIds.length,
+                    knowCount: nextKnowIds.length,
+                    stillLearningCount: nextStillIds.length,
+                    totalCards: allCards.length,
+                    completed: isFsrsSessionDone,
+                  },
+                },
+              },
+              queryToken || setDetail?.shareToken
+            )
+            .catch(() => {});
         }
 
         setSwipeAnim(null);
@@ -1050,8 +1342,7 @@ export default function FlashcardStudyPage() {
         setHasFlippedOnce(true);
         cardStartTimeRef.current = Date.now();
 
-        const nextIdx = currentIndex + 1;
-        if (nextIdx >= updatedQueue.length) {
+        if (isFsrsSessionDone) {
           setSessionCompleted(true);
           if (setDetail?.id) {
             try {
@@ -1077,7 +1368,8 @@ export default function FlashcardStudyPage() {
             checkpointThresholdIndex > 0 &&
             nextIdx === checkpointThresholdIndex &&
             !checkpointShown &&
-            graduated
+            graduated &&
+            !hasEverStudiedSortingMode(user?.id)
           ) {
             setCheckpointShown(true);
             setShowCheckpoint(true);
@@ -1114,7 +1406,23 @@ export default function FlashcardStudyPage() {
       resetFlipToFrontInstant();
       return;
     }
-    if (undoStack.length === 0) return;
+    if (undoStack.length === 0) {
+      if (sortingMode === 'basic' && currentIndex > 0) {
+        const prevIdx = currentIndex - 1;
+        const prevCardId = queueIds[prevIdx];
+        if (prevCardId) {
+          setKnowCardIds((prev) => prev.filter((cid) => cid !== prevCardId));
+          setStillLearningCardIds((prev) => prev.filter((cid) => cid !== prevCardId));
+        }
+        setSessionCompleted(false);
+        setSlideDirection('animate-slide-prev');
+        setSlideKey((k) => k + 1);
+        setCurrentIndex(prevIdx);
+        resetFlipToFrontInstant();
+        cardStartTimeRef.current = Date.now();
+      }
+      return;
+    }
     const last = undoStack[undoStack.length - 1];
     setUndoStack((prev) => prev.slice(0, -1));
 
@@ -1141,7 +1449,7 @@ export default function FlashcardStudyPage() {
     setCurrentIndex(last.index);
     resetFlipToFrontInstant();
     cardStartTimeRef.current = Date.now();
-  }, [undoStack, swipeAnim, sortingMode, sessionCompleted, queueIds.length, resetFlipToFrontInstant]);
+  }, [undoStack, swipeAnim, sortingMode, sessionCompleted, queueIds, currentIndex, resetFlipToFrontInstant]);
 
   const handleToggleStar = useCallback(async () => {
     if (!currentCard || !setDetail?.id || togglingStar) return;
@@ -1198,6 +1506,22 @@ export default function FlashcardStudyPage() {
       setShowCheckpoint(false);
       resetFlipToFrontInstant();
 
+      if (!friends.isFriendsMode && isAuthenticated && setDetail?.id) {
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        flashcardApi
+          .saveResumeState(
+            setDetail.id,
+            {
+              studyMode: 'FLASHCARDS',
+              resumeStateJson: {
+                activeFlashcardSubmode: nextMode,
+              },
+            },
+            queryToken || setDetail?.shareToken
+          )
+          .catch(() => {});
+      }
+
       // Toggling Track progress (browsing <-> basic) smoothly keeps position without resetting layout
       if ((prevMode === 'browsing' && nextMode === 'basic') || (prevMode === 'basic' && nextMode === 'browsing')) {
         if (nextMode === 'basic') {
@@ -1213,7 +1537,6 @@ export default function FlashcardStudyPage() {
 
       if (nextMode === 'fsrs') {
         setOptionsModalOpen(false);
-        setFsrsPlanModalOpen(true);
       } else {
         const nextQueue = buildFilteredQueue(studyStarredOnly);
         setQueueIds(nextQueue);
@@ -1240,15 +1563,41 @@ export default function FlashcardStudyPage() {
     [sortingMode, buildFilteredQueue, resetFlipToFrontInstant]
   );
 
+  const [editingCardModalOpen, setEditingCardModalOpen] = useState(false);
+  const [savingCardEdit, setSavingCardEdit] = useState(false);
+  const [isShuffled, setIsShuffled] = useState(false);
+  const [cardStatusBanner, setCardStatusBanner] = useState('');
+  const statusBannerTimerRef = useRef(null);
+
+  const triggerCardStatusBanner = useCallback((msg) => {
+    setCardStatusBanner(msg);
+    if (statusBannerTimerRef.current) clearTimeout(statusBannerTimerRef.current);
+    statusBannerTimerRef.current = setTimeout(() => {
+      setCardStatusBanner('');
+    }, 2600);
+  }, []);
+
+  useEffect(() => () => {
+    if (statusBannerTimerRef.current) clearTimeout(statusBannerTimerRef.current);
+  }, []);
+
   const handleShuffle = useCallback(() => {
     if (queueIds.length <= 1) return;
-    setQueueIds((prev) => shuffleArray(prev));
-    setCurrentIndex(0);
-    resetFlipToFrontInstant();
-    setSlideDirection('animate-slide-next');
-    setSlideKey((k) => k + 1);
-    showToast('Đã xáo trộn thứ tự thẻ.', 'info');
-  }, [queueIds.length, showToast, resetFlipToFrontInstant]);
+    setIsShuffled((prevShuffled) => {
+      const next = !prevShuffled;
+      if (next) {
+        setQueueIds((prev) => shuffleArray(prev));
+      } else {
+        setQueueIds(buildFilteredQueue(studyStarredOnly));
+      }
+      setCurrentIndex(0);
+      resetFlipToFrontInstant();
+      setSlideDirection('animate-slide-next');
+      setSlideKey((k) => k + 1);
+      triggerCardStatusBanner(next ? 'Trộn thẻ đang BẬT' : 'Trộn thẻ đang TẮT');
+      return next;
+    });
+  }, [queueIds.length, buildFilteredQueue, studyStarredOnly, resetFlipToFrontInstant, triggerCardStatusBanner]);
 
   const handleRestart = useCallback(() => {
     setAutoPlayActive(false);
@@ -1265,7 +1614,7 @@ export default function FlashcardStudyPage() {
     setMasterySummary(null);
     cardStartTimeRef.current = Date.now();
     if (sortingMode === 'fsrs') {
-      loadFsrsSession(studyStarredOnly);
+      loadFsrsSession(studyStarredOnly, { forceFreshAll: true });
     } else {
       setQueueIds(buildFilteredQueue(studyStarredOnly));
       setCurrentIndex(0);
@@ -1283,12 +1632,81 @@ export default function FlashcardStudyPage() {
     cardStartTimeRef.current = Date.now();
   }, [stillLearningCardIds, resetFlipToFrontInstant]);
 
+  const handleSaveCardEdit = async ({ card, term, definition, termHtml, defHtml }) => {
+    if (!setDetail || !card || savingCardEdit) return;
+    const prevTerm = (card.term || '').trim();
+    const prevDef = (card.definition || '').trim();
+    const prevTermHtml = (richHtmlMap[String(card.id)]?.termHtml || '').trim();
+    const prevDefHtml = (richHtmlMap[String(card.id)]?.defHtml || '').trim();
+
+    const textChanged = term !== prevTerm || definition !== prevDef;
+    const htmlChanged = termHtml !== prevTermHtml || defHtml !== prevDefHtml;
+
+    if (!textChanged && !htmlChanged) {
+      setEditingCardModalOpen(false);
+      return;
+    }
+
+    saveCardRichHtml(setDetail.id, card.id, termHtml, defHtml);
+    setRichHtmlMap((prev) => ({
+      ...prev,
+      [String(card.id)]: { termHtml, defHtml },
+    }));
+
+    if (!textChanged) {
+      setEditingCardModalOpen(false);
+      showToast('Đã lưu định dạng thẻ!', 'success');
+      return;
+    }
+
+    setSavingCardEdit(true);
+    try {
+      const updatedCardsPayload = (setDetail.cards || []).map((c, idx) => ({
+        id: c.id,
+        term: c.id === card.id ? (term || prevTerm) : c.term,
+        definition: c.id === card.id ? (definition || prevDef) : c.definition,
+        hint: c.hint || null,
+        imageUrl: c.imageUrl || null,
+        position: typeof c.position === 'number' ? c.position : idx,
+      }));
+
+      await flashcardApi.updateSet(setDetail.id, {
+        title: setDetail.title,
+        description: setDetail.description || '',
+        visibility: setDetail.visibility || 'PUBLIC',
+        categoryId: setDetail.category?.id ?? setDetail.categoryId ?? null,
+        termLang: setDetail.termLang || 'en',
+        defLang: setDetail.defLang || 'vi',
+        cards: updatedCardsPayload,
+      });
+
+      setSetDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              cards: (prev.cards || []).map((c) =>
+                c.id === card.id
+                  ? { ...c, term: term || prevTerm, definition: definition || prevDef }
+                  : c
+              ),
+            }
+          : prev
+      );
+      setEditingCardModalOpen(false);
+      showToast('Đã lưu thay đổi thẻ!', 'success');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không thể lưu thay đổi thẻ.'), 'error');
+    } finally {
+      setSavingCardEdit(false);
+    }
+  };
+
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (optionsModalOpen || modeDropdownOpen || fsrsPlanModalOpen) return;
+      if (optionsModalOpen || modeDropdownOpen || fsrsPlanModalOpen || editingCardModalOpen) return;
       const tag = e.target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
 
       if (sessionCompleted) {
         if (e.key === 'Backspace') {
@@ -1340,6 +1758,7 @@ export default function FlashcardStudyPage() {
     optionsModalOpen,
     modeDropdownOpen,
     fsrsPlanModalOpen,
+    editingCardModalOpen,
     sessionCompleted,
     sortingMode,
     handleFlip,
@@ -1358,7 +1777,14 @@ export default function FlashcardStudyPage() {
   const handleModeMenuNavigate = (item) => {
     setModeDropdownOpen(false);
     const targetKey = item?.key;
-    if (targetKey === 'learn' || targetKey === 'test' || targetKey === 'match' || targetKey === 'blast') {
+    if (
+      targetKey === 'learn' ||
+      targetKey === 'test' ||
+      targetKey === 'blocks' ||
+      targetKey === 'blast' ||
+      targetKey === 'match' ||
+      targetKey === 'gems'
+    ) {
       const targetUrl = shareToken
         ? `/sets/share/${encodeURIComponent(shareToken)}/${targetKey}`
         : `/sets/${setDetail?.id || id}/${targetKey}${
@@ -1414,7 +1840,22 @@ export default function FlashcardStudyPage() {
 
   const isTrackingMode = sortingMode === 'basic' || sortingMode === 'fsrs';
 
-  const activeSwipeStyle = swipeAnim ? SWIPE_STYLE_MAP[swipeAnim.tone] : null;
+  const dragPreviewTone =
+    (sortingMode === 'basic' || sortingMode === 'fsrs') && isDragging && Math.abs(dragX) > 22
+      ? dragX > 0
+        ? sortingMode === 'fsrs'
+          ? 'good'
+          : 'know'
+        : sortingMode === 'fsrs'
+          ? 'repeat'
+          : 'learning'
+      : null;
+
+  const activeSwipeStyle = swipeAnim
+    ? SWIPE_STYLE_MAP[swipeAnim.tone]
+    : dragPreviewTone
+      ? SWIPE_STYLE_MAP[dragPreviewTone]
+      : null;
   const swipeBorderClass = activeSwipeStyle
     ? activeSwipeStyle.border
     : 'border border-[#EDEFF4] dark:border-[#2E3856]';
@@ -1455,7 +1896,97 @@ export default function FlashcardStudyPage() {
   });
 
   const isFsrsExpanded = isFlipped || showBothSides;
-  const cardRadiusClass = sortingMode === 'fsrs' ? 'rounded-2xl' : 'rounded-3xl';
+  const cardRadiusClass = sortingMode === 'fsrs' ? 'rounded-2xl' : 'rounded-[20px]';
+
+  const currentCardMedia = parseCardMedia(currentCard);
+  const currentCardRich = currentCard ? richHtmlMap[String(currentCard.id)] || {} : {};
+  const backSideKey = frontSide === 'term' ? 'definition' : 'term';
+
+  const frontImageUrl = frontSide === 'term' ? currentCardMedia.termImageUrl : currentCardMedia.defImageUrl;
+  const backImageUrl = backSideKey === 'term' ? currentCardMedia.termImageUrl : currentCardMedia.defImageUrl;
+  const frontHasText = frontSide === 'term' ? currentCardMedia.hasTermText : currentCardMedia.hasDefText;
+  const backHasText = backSideKey === 'term' ? currentCardMedia.hasTermText : currentCardMedia.hasDefText;
+
+  const frontDisplayText = frontSide === 'term'
+    ? (currentCardMedia.hasTermText ? currentCardMedia.termText : (frontImageUrl ? '' : frontText))
+    : (currentCardMedia.hasDefText ? currentCardMedia.defText : (frontImageUrl ? '' : frontText));
+  const backDisplayText = backSideKey === 'term'
+    ? (currentCardMedia.hasTermText ? currentCardMedia.termText : (backImageUrl ? '' : backText))
+    : (currentCardMedia.hasDefText ? currentCardMedia.defText : (backImageUrl ? '' : backText));
+
+  const frontDisplayHtml = frontSide === 'term'
+    ? sanitizeCardRichHtml(currentCardRich.termHtml)
+    : sanitizeCardRichHtml(currentCardRich.defHtml);
+  const backDisplayHtml = backSideKey === 'term'
+    ? sanitizeCardRichHtml(currentCardRich.termHtml)
+    : sanitizeCardRichHtml(currentCardRich.defHtml);
+
+  const canSpeakFront = tts.isSupported && frontHasText && !isFormulaFace(frontDisplayText, frontLang);
+  const canSpeakBack = tts.isSupported && backHasText && !isFormulaFace(backDisplayText, backLang);
+
+  const renderStudyFaceBody = (text, html, imageUrl, hasText, altLabel, side) => {
+    const textWeightClass = side === 'term' ? 'font-medium' : 'font-normal';
+    const fontSizeClass = sortingMode === 'fsrs' ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-[32px]';
+    const richClasses = `${fontSizeClass} ${textWeightClass} leading-snug break-words whitespace-pre-wrap max-w-full transition-colors [&_b]:font-extrabold [&_strong]:font-extrabold ${swipeTextClass}`;
+
+    const handleImgClick = (e) => {
+      e.stopPropagation();
+      openImageZoom(imageUrl, altLabel, e.currentTarget);
+    };
+
+    if (imageUrl && !hasText) {
+      return (
+        <div className="w-full h-full flex items-center justify-center px-6 py-12">
+          <div className="w-[min(442px,84%)] h-[257px] sm:h-[294px] rounded-[10px] overflow-hidden flex items-center justify-center">
+            <img
+              src={imageUrl}
+              alt={altLabel}
+              draggable={false}
+              onClick={handleImgClick}
+              title="Nhấn để phóng to ảnh"
+              className="w-full h-full object-cover cursor-zoom-in select-none"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (imageUrl && hasText) {
+      return (
+        <div className="w-full h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-6 px-8 sm:px-12 py-12 overflow-y-auto">
+          <div className="flex items-center justify-center">
+            {html ? (
+              <p className={`${richClasses} text-center`} dangerouslySetInnerHTML={{ __html: html }} />
+            ) : (
+              <p className={`${richClasses} text-center`}>{text}</p>
+            )}
+          </div>
+          <div className="flex items-center justify-center">
+            <div className="w-[282px] sm:w-[347px] max-w-full h-[197px] sm:h-[238px] rounded-[10px] overflow-hidden flex items-center justify-center">
+              <img
+                src={imageUrl}
+                alt={altLabel}
+                draggable={false}
+                onClick={handleImgClick}
+                title="Nhấn để phóng to ảnh"
+                className="w-full h-full object-cover cursor-zoom-in select-none"
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center px-8 py-12 text-center overflow-y-auto">
+        {html ? (
+          <p className={`${richClasses} max-w-[660px]`} dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <p className={`${richClasses} max-w-[660px]`}>{text}</p>
+        )}
+      </div>
+    );
+  };
 
   const cardFeedbackOverlay = swipeAnim?.isCardFeedback ? (
     <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-4 select-none">
@@ -1511,7 +2042,7 @@ export default function FlashcardStudyPage() {
                   onClick={() =>
                     handleModeMenuNavigate({ label: 'Học với câu hỏi', phaseNote: 'Phase 6 (T6.4)' })
                   }
-                  className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] dark:bg-[#202140] dark:hover:bg-[#343E63] text-[13.5px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] dark:bg-[#202140] dark:hover:bg-[#343E63] text-[14px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                 >
                   <DetailLearnModeIcon className="w-[18px] h-[18px] shrink-0" />
                   <span>Chuyển thành câu hỏi</span>
@@ -1566,9 +2097,9 @@ export default function FlashcardStudyPage() {
                 onClick={() => setOptionsModalOpen(true)}
                 title="Tùy chọn"
                 aria-label="Tùy chọn"
-                className="w-9 h-9 rounded-full hover:bg-[#EDEFF4] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+                className="w-10 h-10 rounded-full hover:bg-[#EDEFF4] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
               >
-                <Settings className="w-5 h-5" />
+                <StudyGearIcon className="w-[23px] h-[23px]" />
               </button>
             )}
 
@@ -1635,6 +2166,7 @@ export default function FlashcardStudyPage() {
           <div className="w-full">
             <FlashcardStudySummary
               sortingMode={sortingMode}
+              currentSetId={setDetail.id}
               setTitle={setDetail.title}
               knowCount={knowCardIds.length}
               stillLearningCount={stillLearningCardIds.length}
@@ -1654,6 +2186,8 @@ export default function FlashcardStudyPage() {
               onSwitchToLearnQuestions={() =>
                 handleModeMenuNavigate({ label: 'Học với câu hỏi', phaseNote: 'Phase 6 (T6.4)' })
               }
+              onNavigateToSet={(nextSetId) => navigate(`/sets/${nextSetId}/flashcards?mode=fsrs`)}
+              onNotify={showToast}
               onOpenOptions={() => setOptionsModalOpen(true)}
               onUndoLast={handleUndo}
               canUndo={undoStack.length > 0 || sortingMode === 'browsing'}
@@ -1710,7 +2244,7 @@ export default function FlashcardStudyPage() {
               {/* Top Band: Rounded FSRS pill bar OR Basic sorting counters */}
               {sortingMode === 'fsrs' ? (
                 <div className="absolute top-0 inset-x-0 h-5 flex items-center">
-                  <div className="w-full h-3 rounded-full bg-[#D9DCE6] dark:bg-[#2E3856] overflow-hidden flex">
+                  <div className="w-full h-[14px] rounded-full bg-[#D9DCE6] dark:bg-[#2E3856] overflow-hidden flex">
                     {fsrsCompletedPct > 0 && (
                       <div
                         className="h-full bg-[#18AE79] transition-all duration-300"
@@ -1751,27 +2285,96 @@ export default function FlashcardStudyPage() {
                 </div>
               )}
 
-              {/* Card Container */}
+              {/* Card Container (+3px upward in FSRS -> top-[49px]) */}
               <div
                 className={`absolute inset-x-0 bottom-0 transition-[top] duration-300 ease-out ${
                   sortingMode === 'fsrs'
-                    ? 'top-[52px]'
+                    ? 'top-[49px]'
                     : isTrackingMode
                       ? 'top-11'
                       : 'top-0'
                 }`}
               >
-                <div key={slideKey} className={`w-full h-full ${slideDirection} ${swipeMotionClass}`}>
+                <div
+                  key={slideKey}
+                  className={`w-full h-full ${slideDirection} ${swipeMotionClass}`}
+                  style={{
+                    transform:
+                      dragX !== 0
+                        ? `translate3d(${dragX}px, 0, 0) rotate(${dragX * 0.02}deg)`
+                        : undefined,
+                    transition: isDragging
+                      ? 'none'
+                      : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                >
                   <div
                     role="button"
                     tabIndex={0}
                     onClick={handleFlip}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 || e.target.closest('button, a') || swipeAnim) return;
+                      pointerStartRef.current = { x: e.clientX, y: e.clientY, lockedAxis: null };
+                      didDragRef.current = false;
+                    }}
+                    onPointerMove={(e) => {
+                      const start = pointerStartRef.current;
+                      if (!start) return;
+                      const dx = e.clientX - start.x;
+                      const dy = e.clientY - start.y;
+                      if (!start.lockedAxis) {
+                        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+                        if (Math.abs(dy) > Math.abs(dx)) {
+                          pointerStartRef.current = null;
+                          return;
+                        }
+                        start.lockedAxis = 'x';
+                        didDragRef.current = true;
+                        setIsDragging(true);
+                      }
+                      if (start.lockedAxis === 'x') {
+                        if (sortingMode === 'browsing' && currentIndex <= 0 && dx > 0) {
+                          setDragX(0);
+                        } else {
+                          setDragX(dx * 0.68);
+                        }
+                      }
+                    }}
+                    onPointerUp={() => {
+                      const start = pointerStartRef.current;
+                      pointerStartRef.current = null;
+                      if (!start || start.lockedAxis !== 'x') {
+                        setIsDragging(false);
+                        setDragX(0);
+                        return;
+                      }
+                      const finalDrag = dragX;
+                      setIsDragging(false);
+                      setDragX(0);
+                      if (finalDrag < -52) {
+                        if (sortingMode === 'basic') handleBasicClassify('learning');
+                        else if (sortingMode === 'fsrs') handleFsrsRate(1);
+                        else handleBrowsingStep(1);
+                      } else if (finalDrag > 52) {
+                        if (sortingMode === 'basic') handleBasicClassify('know');
+                        else if (sortingMode === 'fsrs') handleFsrsRate(3);
+                        else if (currentIndex > 0) handleBrowsingStep(-1);
+                      }
+                      window.setTimeout(() => {
+                        didDragRef.current = false;
+                      }, 60);
+                    }}
+                    onPointerCancel={() => {
+                      pointerStartRef.current = null;
+                      setIsDragging(false);
+                      setDragX(0);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleFlip();
                     }}
                     aria-label="Lật thẻ flashcard"
                     style={{ perspective: sortingMode === 'fsrs' ? '1600px' : '1200px' }}
-                    className="w-full h-full cursor-pointer select-none focus:outline-none"
+                    className="w-full h-full cursor-pointer select-none focus:outline-none touch-pan-y"
                   >
                     <div
                       className={`relative w-full h-full transform-style-3d will-change-transform ${
@@ -1789,44 +2392,50 @@ export default function FlashcardStudyPage() {
                     >
                       {/* FRONT FACE */}
                       <div
-                        className={`absolute inset-0 backface-hidden ${cardRadiusClass} ${swipeCardBgClass} ${swipeBorderClass} shadow-[0_6px_28px_rgba(40,46,62,0.08)] dark:shadow-none flex flex-col justify-between overflow-hidden transition-colors`}
+                        className={`absolute inset-0 backface-hidden ${cardRadiusClass} ${swipeCardBgClass} ${swipeBorderClass} shadow-[0_0_22px_rgba(40,46,62,0.075),0_6px_22px_rgba(40,46,62,0.065)] dark:shadow-none flex flex-col overflow-hidden transition-colors`}
                       >
                         {cardFeedbackOverlay ? (
                           cardFeedbackOverlay
                         ) : (
                           <>
-                            {/* Card Top Bar */}
-                            <div className="px-6 pt-5 grid grid-cols-3 items-center gap-3">
-                              <div className="flex items-center justify-start">
-                                {sortingMode !== 'fsrs' && (
+                            {/* Card Top Bar (shifted +3px up in FSRS -> pt-[17px]) */}
+                            <div
+                              className={`absolute top-0 inset-x-0 z-10 px-6 grid grid-cols-3 items-center gap-3 pointer-events-none ${
+                                sortingMode === 'fsrs' ? 'pt-[17px]' : 'pt-5'
+                              }`}
+                            >
+                              <div className="flex items-center justify-start pointer-events-auto min-w-0">
+                                {sortingMode !== 'fsrs' && (currentCard.hint?.trim() || backHasText) && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setHintRevealed((prev) => !prev);
                                     }}
-                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[14px] font-semibold max-w-full transition cursor-pointer ${
                                       hintRevealed
-                                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
-                                        : 'text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
+                                        ? 'bg-[#EDEFF4] hover:bg-[#E2E6F0] text-[#1A1D28] dark:bg-[#2E3856] dark:hover:bg-[#3A476B] dark:text-white'
+                                        : 'text-[#282E3E] hover:bg-[#F6F7FB] dark:text-[#E2E8F0] dark:hover:bg-[#2E3856]'
                                     }`}
                                   >
-                                    <Lightbulb className="w-4 h-4" />
-                                    <span className="hidden sm:inline">{hintRevealed ? 'Ẩn gợi ý' : 'Hiển thị gợi ý'}</span>
+                                    <Lightbulb className="w-[17px] h-[17px] shrink-0 text-[#282E3E] dark:text-[#E2E8F0]" />
+                                    <span className="truncate">
+                                      {hintRevealed ? getHintText(currentCard) : 'Hiển thị gợi ý'}
+                                    </span>
                                   </button>
                                 )}
                               </div>
 
-                              {/* Centered FSRS State Pill ('Mới' / 'Đang học' / 'Ôn tập') matching Image 3 */}
+                              {/* Centered FSRS 'Mới' Pill ONLY (smaller pill, muted gray text) */}
                               <div className="flex items-center justify-center">
-                                {sortingMode === 'fsrs' && (
-                                  <span className={`px-3.5 py-1 rounded-full text-xs font-bold ${fsrsStateBadge.cls}`}>
-                                    {fsrsStateBadge.label}
+                                {sortingMode === 'fsrs' && (!currentFsrsInfo?.state || currentFsrsInfo.state === 'NEW') && (
+                                  <span className="px-2.5 py-[2px] rounded-full text-[11.5px] font-bold bg-[#EDEFF4] text-[#586380] dark:bg-[#2E3856] dark:text-[#CBD5E1]">
+                                    Mới
                                   </span>
                                 )}
                               </div>
 
-                              <div className="flex items-center justify-end gap-1">
+                              <div className="flex items-center justify-end gap-1.5 pointer-events-auto">
                                 {swipeAnim && activeSwipeStyle && (
                                   <span className={`mr-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${activeSwipeStyle.badge}`}>
                                     {swipeAnim.label}
@@ -1838,30 +2447,32 @@ export default function FlashcardStudyPage() {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      navigate(`/sets/${setDetail.id}/edit`);
+                                      setEditingCardModalOpen(true);
                                     }}
                                     title="Chỉnh sửa thẻ"
-                                    className="w-9 h-9 rounded-full text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] flex items-center justify-center transition"
+                                    className="w-8 h-8 rounded-full text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] flex items-center justify-center transition cursor-pointer"
                                   >
-                                    <Edit3 className="w-4 h-4" />
+                                    <Pencil className="w-[14px] h-[14px]" strokeWidth={2} />
                                   </button>
                                 )}
 
-                                {tts.isSupported && (
+                                {canSpeakFront && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      tts.speak(frontText, frontLang, `study-${currentCard.id}-front`);
+                                      tts.speak(frontDisplayText, frontLang, `study-${currentCard.id}-front`);
                                     }}
                                     title="Phát âm (A)"
-                                    className={`rounded-full flex items-center justify-center transition ${
+                                    className={`rounded-full flex items-center justify-center border-2 focus:border-[#94A1FF] focus:outline-none transition cursor-pointer ${
                                       sortingMode === 'fsrs'
-                                        ? 'w-10 h-10 bg-[#F1F3F8] hover:bg-[#E4E7F2] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
-                                        : 'w-9 h-9 text-[#586380] hover:bg-[#EDEFFF] hover:text-[#4255FF] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
+                                        ? 'w-10 h-10 border-transparent bg-[#F1F3F8] hover:bg-[#E4E7F2] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
+                                        : tts.speakingKey === `study-${currentCard.id}-front`
+                                          ? 'w-8 h-8 border-[#94A1FF] bg-[#EDEFF4] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
+                                          : 'w-8 h-8 border-transparent text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
                                     }`}
                                   >
-                                    <Volume2 className="w-4.5 h-4.5" />
+                                    <Volume2 className={sortingMode === 'fsrs' ? 'w-4.5 h-4.5' : 'w-[15px] h-[15px]'} strokeWidth={2} />
                                   </button>
                                 )}
 
@@ -1873,16 +2484,15 @@ export default function FlashcardStudyPage() {
                                       handleToggleStar();
                                     }}
                                     title="Gắn sao (S)"
-                                    className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
-                                      isCurrentStarred
-                                        ? 'text-[#FFCD1F] bg-amber-50 dark:bg-amber-900/30'
-                                        : 'text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
-                                    }`}
+                                    className="w-8 h-8 rounded-full flex items-center justify-center text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] transition cursor-pointer"
                                   >
                                     <Star
-                                      className={`w-4.5 h-4.5 ${
-                                        isCurrentStarred ? 'fill-[#FFCD1F] text-[#FFCD1F]' : ''
+                                      className={`w-[15px] h-[15px] ${
+                                        isCurrentStarred
+                                          ? 'fill-[#FFCD1F] text-[#FFCD1F]'
+                                          : 'fill-[#586380] text-[#586380] dark:fill-[#A8B1D1] dark:text-[#A8B1D1]'
                                       }`}
+                                      strokeWidth={1.8}
                                     />
                                   </button>
                                 )}
@@ -1890,8 +2500,8 @@ export default function FlashcardStudyPage() {
                             </div>
 
                             {/* Card Center Content */}
-                            <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-4 overflow-y-auto">
-                              {showBothSides ? (
+                            {showBothSides ? (
+                              <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12 overflow-y-auto">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 w-full items-center">
                                   <div className="sm:border-r border-[#EDEFF4] dark:border-[#2E3856] sm:pr-6">
                                     <div className="text-[11px] font-bold uppercase tracking-wider text-[#939BB4] mb-1">
@@ -1904,7 +2514,7 @@ export default function FlashcardStudyPage() {
                                           : 'text-2xl sm:text-3xl'
                                       } font-semibold break-words transition-colors ${swipeTextClass}`}
                                     >
-                                      {frontText}
+                                      {frontDisplayText}
                                     </p>
                                   </div>
                                   <div>
@@ -1918,96 +2528,67 @@ export default function FlashcardStudyPage() {
                                           : 'text-xl sm:text-2xl'
                                       } font-medium break-words transition-colors ${swipeTextClass}`}
                                     >
-                                      {backText}
+                                      {backDisplayText}
                                     </p>
                                   </div>
                                 </div>
-                              ) : (
-                                <p
-                                  className={`${
-                                    sortingMode === 'fsrs'
-                                      ? 'text-xl sm:text-2xl'
-                                      : 'text-2xl sm:text-[34px]'
-                                  } leading-snug font-medium break-words max-w-[660px] transition-colors ${swipeTextClass}`}
-                                >
-                                  {frontText}
-                                </p>
-                              )}
-
-                              {hintRevealed && sortingMode !== 'fsrs' && (
-                                <p className="mt-4 px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs sm:text-sm text-amber-800 dark:text-amber-200 font-semibold">
-                                  Gợi ý: {getHintText(currentCard)}
-                                </p>
-                              )}
-
-                              {currentCard.imageUrl && (
-                                <img
-                                  src={currentCard.imageUrl}
-                                  alt={currentCard.term}
-                                  className="mt-5 max-h-40 rounded-xl object-contain border border-[#EDEFF4] dark:border-[#2E3856]"
-                                />
-                              )}
-                            </div>
-
-                            {/* Blue Shortcut Banner inside bottom of card ONLY in Basic sorting (Image 2); FSRS stays clean */}
-                            {sortingMode === 'basic' && !showBothSides ? (
-                              <div className="bg-[#DCE2FF] dark:bg-[#2E3856] py-2.5 px-4 flex items-center justify-center gap-2 text-xs font-semibold text-[#282E3E] dark:text-[#E5E7EB]">
-                                <Keyboard className="w-4 h-4 text-[#4255FF] dark:text-[#8E9BFF] shrink-0" />
-                                {!hasFlippedOnce ? (
-                                  <span>
-                                    <strong>Phím tắt</strong> &nbsp; Nhấn{' '}
-                                    <kbd className="px-1.5 py-0.5 mx-0.5 rounded bg-white dark:bg-[#202140] border border-[#939BB4] font-mono text-[11px]">
-                                      Space
-                                    </kbd>{' '}
-                                    hoặc nhấp vào thẻ để lật
-                                  </span>
-                                ) : (
-                                  <span>
-                                    <strong>Phím tắt</strong> &nbsp; Nhấn{' '}
-                                    <kbd className="px-1.5 py-0.5 mx-0.5 rounded bg-white dark:bg-[#202140] border border-[#939BB4] font-mono text-[11px]">
-                                      ←
-                                    </kbd>{' '}
-                                    để học lại hoặc{' '}
-                                    <kbd className="px-1.5 py-0.5 mx-0.5 rounded bg-white dark:bg-[#202140] border border-[#939BB4] font-mono text-[11px]">
-                                      →
-                                    </kbd>{' '}
-                                    nếu bạn đã biết đáp án
-                                  </span>
-                                )}
                               </div>
                             ) : (
-                              <div className="h-5" />
+                              renderStudyFaceBody(
+                                frontDisplayText,
+                                frontDisplayHtml,
+                                frontImageUrl,
+                                frontHasText,
+                                frontDisplayText || 'Ảnh mặt trước',
+                                frontSide
+                              )
                             )}
+
+                            {/* Bottom Status Banner (Shuffle / Auto-play) or Basic Sort Shortcut Bar */}
+                            {cardStatusBanner ? (
+                              <div className="absolute bottom-0 inset-x-0 z-10 bg-[#D8DDFD] dark:bg-[#2E3856] py-2.5 px-4 text-center text-[13px] font-medium text-[#282E3E] dark:text-white">
+                                {cardStatusBanner}
+                              </div>
+                            ) : sortingMode === 'basic' && !showBothSides ? (
+                              <div className="absolute bottom-0 inset-x-0 z-10 bg-[#D8DDFD] dark:bg-[#2E3856] py-2.5 px-4 flex items-center justify-center gap-2 text-[13px] font-normal text-[#282E3E] dark:text-[#E5E7EB]">
+                                <StudyKeyboardIcon className="w-[22px] h-[22px] shrink-0" />
+                                <span>
+                                  <strong className="font-bold">Phím tắt</strong> &nbsp; Nhấn{' '}
+                                  <kbd className="inline-flex items-center justify-center px-2.5 py-[3px] mx-1 rounded-[5px] bg-white dark:bg-[#202140] border-[1.5px] border-[#586380] dark:border-[#CBD5E1] font-semibold text-[12px] text-[#282E3E] dark:text-white leading-none shadow-[0_1.5px_0_#586380]">
+                                    phím cách
+                                  </kbd>{' '}
+                                  hoặc nhấp vào thẻ để lật
+                                </span>
+                              </div>
+                            ) : null}
                           </>
                         )}
                       </div>
 
                       {/* BACK FACE */}
                       <div
-                        className={`absolute inset-0 backface-hidden rotate-x-180 ${cardRadiusClass} ${swipeCardBgClass} ${swipeBorderClass} shadow-[0_6px_28px_rgba(40,46,62,0.08)] dark:shadow-none flex flex-col justify-between overflow-hidden transition-colors`}
+                        className={`absolute inset-0 backface-hidden rotate-x-180 ${cardRadiusClass} ${swipeCardBgClass} ${swipeBorderClass} shadow-[0_0_22px_rgba(40,46,62,0.075),0_6px_22px_rgba(40,46,62,0.065)] dark:shadow-none flex flex-col overflow-hidden transition-colors`}
                       >
                         {cardFeedbackOverlay ? (
                           cardFeedbackOverlay
                         ) : (
                           <>
-                            <div className="px-6 pt-5 grid grid-cols-3 items-center gap-3">
-                              <div className="flex items-center justify-start">
-                                {sortingMode !== 'fsrs' && (
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#4255FF] dark:text-[#8E9BFF]">
-                                    {frontSide === 'term' ? 'Định nghĩa' : 'Thuật ngữ'}
-                                  </span>
-                                )}
-                              </div>
+                            <div
+                              className={`absolute top-0 inset-x-0 z-10 px-6 grid grid-cols-3 items-center gap-3 pointer-events-none ${
+                                sortingMode === 'fsrs' ? 'pt-[17px]' : 'pt-5'
+                              }`}
+                            >
+                              <div />
 
                               <div className="flex items-center justify-center">
-                                {sortingMode === 'fsrs' && (
-                                  <span className={`px-3.5 py-1 rounded-full text-xs font-bold ${fsrsStateBadge.cls}`}>
-                                    {fsrsStateBadge.label}
+                                {sortingMode === 'fsrs' && (!currentFsrsInfo?.state || currentFsrsInfo.state === 'NEW') && (
+                                  <span className="px-2.5 py-[2px] rounded-full text-[11.5px] font-bold bg-[#EDEFF4] text-[#586380] dark:bg-[#2E3856] dark:text-[#CBD5E1]">
+                                    Mới
                                   </span>
                                 )}
                               </div>
 
-                              <div className="flex items-center justify-end gap-1">
+                              <div className="flex items-center justify-end gap-1.5 pointer-events-auto">
                                 {swipeAnim && activeSwipeStyle && (
                                   <span className={`mr-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${activeSwipeStyle.badge}`}>
                                     {swipeAnim.label}
@@ -2019,30 +2600,32 @@ export default function FlashcardStudyPage() {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      navigate(`/sets/${setDetail.id}/edit`);
+                                      setEditingCardModalOpen(true);
                                     }}
                                     title="Chỉnh sửa thẻ"
-                                    className="w-9 h-9 rounded-full text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] flex items-center justify-center transition"
+                                    className="w-8 h-8 rounded-full text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] flex items-center justify-center transition cursor-pointer"
                                   >
-                                    <Edit3 className="w-4 h-4" />
+                                    <Pencil className="w-[14px] h-[14px]" strokeWidth={2} />
                                   </button>
                                 )}
 
-                                {tts.isSupported && (
+                                {canSpeakBack && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      tts.speak(backText, backLang, `study-${currentCard.id}-back`);
+                                      tts.speak(backDisplayText, backLang, `study-${currentCard.id}-back`);
                                     }}
                                     title="Phát âm mặt sau (A)"
-                                    className={`rounded-full flex items-center justify-center transition ${
+                                    className={`rounded-full flex items-center justify-center border-2 focus:border-[#94A1FF] focus:outline-none transition cursor-pointer ${
                                       sortingMode === 'fsrs'
-                                        ? 'w-10 h-10 bg-[#F1F3F8] hover:bg-[#E4E7F2] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
-                                        : 'w-9 h-9 text-[#586380] hover:bg-[#EDEFFF] hover:text-[#4255FF] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
+                                        ? 'w-10 h-10 border-transparent bg-[#F1F3F8] hover:bg-[#E4E7F2] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
+                                        : tts.speakingKey === `study-${currentCard.id}-back`
+                                          ? 'w-8 h-8 border-[#94A1FF] bg-[#EDEFF4] text-[#282E3E] dark:bg-[#2E3856] dark:text-white'
+                                          : 'w-8 h-8 border-transparent text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
                                     }`}
                                   >
-                                    <Volume2 className="w-4.5 h-4.5" />
+                                    <Volume2 className={sortingMode === 'fsrs' ? 'w-4.5 h-4.5' : 'w-[15px] h-[15px]'} strokeWidth={2} />
                                   </button>
                                 )}
 
@@ -2054,52 +2637,51 @@ export default function FlashcardStudyPage() {
                                       handleToggleStar();
                                     }}
                                     title="Gắn sao (S)"
-                                    className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
-                                      isCurrentStarred
-                                        ? 'text-[#FFCD1F] bg-amber-50 dark:bg-amber-900/30'
-                                        : 'text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856]'
-                                    }`}
+                                    className="w-8 h-8 rounded-full flex items-center justify-center text-[#586380] hover:bg-[#EDEFF4] dark:text-[#A8B1D1] dark:hover:bg-[#2E3856] transition cursor-pointer"
                                   >
                                     <Star
-                                      className={`w-4.5 h-4.5 ${
-                                        isCurrentStarred ? 'fill-[#FFCD1F] text-[#FFCD1F]' : ''
+                                      className={`w-[15px] h-[15px] ${
+                                        isCurrentStarred
+                                          ? 'fill-[#FFCD1F] text-[#FFCD1F]'
+                                          : 'fill-[#586380] text-[#586380] dark:fill-[#A8B1D1] dark:text-[#A8B1D1]'
                                       }`}
+                                      strokeWidth={1.8}
                                     />
                                   </button>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-4 overflow-y-auto">
-                              <p
-                                className={`${
-                                  sortingMode === 'fsrs'
-                                    ? 'text-lg sm:text-2xl'
-                                    : 'text-2xl sm:text-[32px]'
-                                } leading-snug font-medium break-words max-w-[660px] transition-colors ${swipeTextClass}`}
-                              >
-                                {backText}
-                              </p>
-                            </div>
+                            {renderStudyFaceBody(
+                              backDisplayText,
+                              backDisplayHtml,
+                              backImageUrl,
+                              backHasText,
+                              backDisplayText || 'Ảnh mặt sau',
+                              backSideKey
+                            )}
 
-                            {sortingMode === 'basic' ? (
-                              <div className="bg-[#DCE2FF] dark:bg-[#2E3856] py-2.5 px-4 flex items-center justify-center gap-2 text-xs font-semibold text-[#282E3E] dark:text-[#E5E7EB]">
-                                <Keyboard className="w-4 h-4 text-[#4255FF] dark:text-[#8E9BFF] shrink-0" />
-                                <span>
-                                  <strong>Phím tắt</strong> &nbsp; Nhấn{' '}
-                                  <kbd className="px-1.5 py-0.5 mx-0.5 rounded bg-white dark:bg-[#202140] border border-[#939BB4] font-mono text-[11px]">
-                                    ←
-                                  </kbd>{' '}
-                                  để học lại hoặc{' '}
-                                  <kbd className="px-1.5 py-0.5 mx-0.5 rounded bg-white dark:bg-[#202140] border border-[#939BB4] font-mono text-[11px]">
-                                    →
-                                  </kbd>{' '}
-                                  nếu bạn đã biết đáp án
+                            {cardStatusBanner ? (
+                              <div className="absolute bottom-0 inset-x-0 z-10 bg-[#D8DDFD] dark:bg-[#2E3856] py-2.5 px-4 text-center text-[13px] font-medium text-[#282E3E] dark:text-white">
+                                {cardStatusBanner}
+                              </div>
+                            ) : sortingMode === 'basic' ? (
+                              <div className="absolute bottom-0 inset-x-0 z-10 bg-[#D8DDFD] dark:bg-[#2E3856] py-2.5 px-4 flex items-center justify-center gap-2 text-[13px] font-normal text-[#282E3E] dark:text-[#E5E7EB]">
+                                <StudyKeyboardIcon className="w-[22px] h-[22px] shrink-0" />
+                                <span className="inline-flex items-center flex-wrap justify-center gap-y-1">
+                                  <strong className="font-bold mr-2">Phím tắt</strong>
+                                  <span>Nhấn</span>
+                                  <kbd className="inline-flex items-center justify-center w-[26px] h-[24px] mx-1.5 rounded-[5px] bg-white dark:bg-[#202140] border-[1.5px] border-[#586380] dark:border-[#CBD5E1] text-[#282E3E] dark:text-white shadow-[0_1.5px_0_#586380]">
+                                    <ArrowLeft className="w-3.5 h-3.5 stroke-[2.2]" />
+                                  </kbd>
+                                  <span>để học lại hoặc</span>
+                                  <kbd className="inline-flex items-center justify-center w-[26px] h-[24px] mx-1.5 rounded-[5px] bg-white dark:bg-[#202140] border-[1.5px] border-[#586380] dark:border-[#CBD5E1] text-[#282E3E] dark:text-white shadow-[0_1.5px_0_#586380]">
+                                    <ArrowRight className="w-3.5 h-3.5 stroke-[2.2]" />
+                                  </kbd>
+                                  <span>nếu bạn biết câu trả lời</span>
                                 </span>
                               </div>
-                            ) : (
-                              <div className="h-5" />
-                            )}
+                            ) : null}
                           </>
                         )}
                       </div>
@@ -2111,11 +2693,11 @@ export default function FlashcardStudyPage() {
 
             {/* Bottom Controls Bar (positioned right below the tall card, revealed on scroll) */}
             {sortingMode === 'fsrs' ? (
-              /* Spaced Repetition Bottom Controls: fixed-height reserved footer + centered non-squishing morph pill */
+              /* Spaced Repetition Bottom Controls: fixed-height reserved footer + centered non-squishing morph pill (-5px width -> 455px, light gray separated buttons, Hurme font) */
               <div className="pt-2 flex flex-col items-center">
                 <div
-                  className={`relative w-full mx-auto h-[52px] rounded-full bg-[#F1F3F8] dark:bg-[#202140] border border-[#E2E6F0] dark:border-[#2E3856] shadow-xs overflow-hidden transition-[max-width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isFsrsExpanded ? 'max-w-[460px]' : 'max-w-[176px]'
+                  className={`relative w-full mx-auto h-[52px] overflow-hidden transition-[max-width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    isFsrsExpanded ? 'max-w-[455px]' : 'max-w-[176px]'
                   }`}
                 >
                   <button
@@ -2123,39 +2705,47 @@ export default function FlashcardStudyPage() {
                     onClick={handleFlip}
                     tabIndex={isFsrsExpanded ? -1 : 0}
                     aria-hidden={isFsrsExpanded}
-                    className={`absolute inset-0 w-full h-full flex items-center justify-center font-extrabold text-sm text-[#586380] dark:text-white hover:bg-[#E7EAF3] dark:hover:bg-[#2E3856] transition-opacity cursor-pointer ${
+                    className={`font-hurme absolute inset-0 w-full h-full rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] border border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-center font-bold text-[15px] text-[#586380] dark:text-white transition-opacity cursor-pointer ${
                       isFsrsExpanded
                         ? 'opacity-0 duration-150 pointer-events-none'
                         : 'opacity-100 duration-200 delay-150'
                     }`}
                   >
-                    Lật thẻ
+                    Lật mặt
                   </button>
 
                   <div
-                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-[min(460px,calc(100vw-2rem))] h-full grid grid-cols-4 divide-x divide-[#D9DDE8] dark:divide-[#2E3856] transition-opacity ${
+                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-[min(455px,calc(100vw-2rem))] h-full grid grid-cols-4 gap-[2px] transition-opacity ${
                       isFsrsExpanded
                         ? 'opacity-100 duration-[250ms] delay-100'
                         : 'opacity-0 duration-150 pointer-events-none'
                     }`}
                   >
-                    {FSRS_BUTTONS.map((btn) => (
-                      <button
-                        key={btn.code}
-                        type="button"
-                        disabled={!isFsrsExpanded || Boolean(swipeAnim)}
-                        onClick={() => handleFsrsRate(btn.code)}
-                        className={`h-full px-2 text-center font-extrabold text-sm text-[#586380] dark:text-[#E5E7EB] ${btn.hoverClass} transition-colors cursor-pointer disabled:opacity-50`}
-                      >
-                        {btn.label}
-                      </button>
-                    ))}
+                    {FSRS_BUTTONS.map((btn, idx) => {
+                      const radiusCls =
+                        idx === 0
+                          ? 'rounded-l-full rounded-r-none'
+                          : idx === FSRS_BUTTONS.length - 1
+                            ? 'rounded-r-full rounded-l-none'
+                            : 'rounded-none';
+                      return (
+                        <button
+                          key={btn.code}
+                          type="button"
+                          disabled={!isFsrsExpanded || Boolean(swipeAnim)}
+                          onClick={() => handleFsrsRate(btn.code)}
+                          className={`font-hurme h-full px-2 text-center font-bold text-[15px] bg-[#F6F7FB] dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] text-[#586380] dark:text-[#E5E7EB] ${radiusCls} ${btn.hoverClass} transition-colors cursor-pointer disabled:opacity-50`}
+                        >
+                          {btn.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 {/* Always reserves vertical space so flipping never shifts layout/scroll */}
                 <div
-                  className={`w-full max-w-[460px] mx-auto mt-2 min-h-[20px] grid grid-cols-4 text-center transition-all duration-300 ease-out ${
+                  className={`w-full max-w-[455px] mx-auto mt-2 min-h-[20px] grid grid-cols-4 gap-[2px] text-center transition-all duration-300 ease-out ${
                     isFsrsExpanded
                       ? 'opacity-100 translate-y-0'
                       : 'opacity-0 -translate-y-1 pointer-events-none'
@@ -2176,8 +2766,8 @@ export default function FlashcardStudyPage() {
                 </div>
               </div>
             ) : (
-              /* Browsing & Basic Sorting Bottom Control Bar — identical fixed button dimensions */
-              <div className="pt-2 flex items-center justify-between gap-3">
+              /* Browsing & Basic Sorting Bottom Control Bar (-3px gap -> pt-[5px], Detail-sized w-[75px] h-[48px] pills) */
+              <div className="pt-[5px] flex items-center justify-between gap-3">
                 {/* Left: Track progress toggle (fixed w-[190px] so center never shifts) */}
                 <div className="flex items-center gap-2.5 w-[190px]">
                   <span className="text-xs sm:text-sm font-bold text-[#4255FF] dark:text-[#8E9BFF] whitespace-nowrap">
@@ -2191,24 +2781,23 @@ export default function FlashcardStudyPage() {
                     onClick={() =>
                       handleSwitchSortingMode(sortingMode === 'basic' ? 'browsing' : 'basic')
                     }
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer ${
+                    className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
                       sortingMode === 'basic'
-                        ? 'bg-[#4255FF]'
-                        : 'bg-[#A8B1C7] dark:bg-[#3A4366]'
+                        ? 'bg-[#C8CEFF] dark:bg-[#3A466B]'
+                        : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                     }`}
                   >
                     <span
-                      className="inline-block rounded-full bg-white shadow-sm transition-transform duration-200"
-                      style={{
-                        width: 18,
-                        height: 18,
-                        transform: sortingMode === 'basic' ? 'translateX(23px)' : 'translateX(3px)',
-                      }}
+                      className={`w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+                        sortingMode === 'basic'
+                          ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                          : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
+                      }`}
                     />
                   </button>
                 </div>
 
-                {/* Center: identical w-16 h-11 pill size in both Browsing and Basic sorting */}
+                {/* Center: Detail-matched w-[75px] h-[48px] pills in both Browsing and Basic sorting */}
                 {sortingMode === 'browsing' ? (
                   <div className="flex items-center gap-3.5">
                     <button
@@ -2216,17 +2805,17 @@ export default function FlashcardStudyPage() {
                       disabled={currentIndex === 0}
                       onClick={() => handleBrowsingStep(-1)}
                       aria-label="Thẻ trước"
-                      className="w-16 h-11 rounded-full bg-[#F1F3F8] dark:bg-[#202140] border border-transparent dark:border-[#2E3856] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#E7EAF3] dark:hover:bg-[#2E3856] disabled:opacity-45 flex items-center justify-center transition cursor-pointer"
+                      className="w-[75px] h-[48px] rounded-full bg-[#F6F7FB] dark:bg-[#202140] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:hover:border-[#94A1FF] text-[#586380] dark:text-[#CBD5E1] hover:bg-[#EDEFF6] dark:hover:bg-[#2E3856] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-transparent flex items-center justify-center transition cursor-pointer"
                     >
-                      <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+                      <ArrowLeft className="w-[24px] h-[24px] stroke-[2.1]" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBrowsingStep(1)}
                       aria-label="Thẻ tiếp theo"
-                      className="w-16 h-11 rounded-full bg-[#EEF1F8] dark:bg-[#242854] border-2 border-[#93A8FF] dark:border-[#6B82FF] text-[#586380] dark:text-[#E2E8F0] hover:bg-[#E5EAFA] dark:hover:bg-[#2E346B] flex items-center justify-center transition cursor-pointer"
+                      className="w-[75px] h-[48px] rounded-full bg-[#F6F7FB] dark:bg-[#202140] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:hover:border-[#94A1FF] text-[#586380] dark:text-[#CBD5E1] hover:bg-[#EDEFF6] dark:hover:bg-[#2E3856] flex items-center justify-center transition cursor-pointer"
                     >
-                      <ArrowRight className="w-5 h-5 stroke-[2.2]" />
+                      <ArrowRight className="w-[24px] h-[24px] stroke-[2.1]" />
                     </button>
                   </div>
                 ) : (
@@ -2237,9 +2826,9 @@ export default function FlashcardStudyPage() {
                       onClick={() => handleBasicClassify('learning')}
                       title="Đang học (← hoặc 1)"
                       aria-label="Đang học"
-                      className="w-16 h-11 rounded-full bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-sm text-[#FF7828] hover:bg-[#FFF2E5] hover:border-[#FF7828] dark:hover:bg-[#3B2618] flex items-center justify-center transition cursor-pointer"
+                      className="w-[75px] h-[48px] rounded-full bg-[#F6F7FB] dark:bg-[#202140] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:hover:border-[#94A1FF] text-[#D9531E] hover:bg-[#EDEFF6] dark:hover:bg-[#2E3856] disabled:opacity-40 disabled:hover:border-transparent flex items-center justify-center transition cursor-pointer"
                     >
-                      <X className="w-5 h-5 stroke-[2.5]" />
+                      <X className="w-[24px] h-[24px] stroke-[2.5]" />
                     </button>
                     <button
                       type="button"
@@ -2247,24 +2836,30 @@ export default function FlashcardStudyPage() {
                       onClick={() => handleBasicClassify('know')}
                       title="Đã biết (→ hoặc 2)"
                       aria-label="Đã biết"
-                      className="w-16 h-11 rounded-full bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-sm text-[#18AE79] hover:bg-[#E6FAF4] hover:border-[#18AE79] dark:hover:bg-[#133A33] flex items-center justify-center transition cursor-pointer"
+                      className="w-[75px] h-[48px] rounded-full bg-[#F6F7FB] dark:bg-[#202140] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:hover:border-[#94A1FF] text-[#18AE79] hover:bg-[#EDEFF6] dark:hover:bg-[#2E3856] disabled:opacity-40 disabled:hover:border-transparent flex items-center justify-center transition cursor-pointer"
                     >
-                      <Check className="w-5 h-5 stroke-[2.5]" />
+                      <Check className="w-[24px] h-[24px] stroke-[2.6]" />
                     </button>
                   </div>
                 )}
 
-                {/* Right: identical w-10 h-10 gray circle controls from Detail CardPreviewDeck */}
+                {/* Right: identical w-10 h-10 gray circle controls from Detail CardPreviewDeck (+1 size Shuffle icon) */}
                 <div className="flex items-center justify-end gap-[7px] w-[190px]">
                   {sortingMode === 'browsing' ? (
                     <button
                       type="button"
-                      onClick={() => setAutoPlayActive((prev) => !prev)}
+                      onClick={() => {
+                        setAutoPlayActive((prev) => {
+                          const next = !prev;
+                          triggerCardStatusBanner(next ? 'Phát tự động đang BẬT' : 'Phát tự động đang TẮT');
+                          return next;
+                        });
+                      }}
                       title={autoPlayActive ? 'Tạm dừng tự động' : 'Tự động phát'}
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
+                      className={`w-10 h-10 rounded-full border-2 flex items-center justify-center transition cursor-pointer ${
                         autoPlayActive
-                          ? 'bg-[#EDEFFF] text-[#4255FF] ring-2 ring-[#4255FF] hover:bg-[#E2E6F0] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
-                          : 'bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1]'
+                          ? 'bg-[#EDEFFF] text-[#4255FF] border-[#94A1FF] hover:bg-[#E2E6F0] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                          : 'bg-[#F6F7FB] border-transparent hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1]'
                       }`}
                     >
                       {autoPlayActive ? (
@@ -2276,10 +2871,10 @@ export default function FlashcardStudyPage() {
                   ) : (
                     <button
                       type="button"
-                      disabled={undoStack.length === 0}
+                      disabled={undoStack.length === 0 && currentIndex === 0}
                       onClick={handleUndo}
                       title="Hoàn tác (Z)"
-                      className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1] disabled:opacity-40 flex items-center justify-center transition cursor-pointer"
+                      className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition cursor-pointer"
                     >
                       <RotateCcw className="w-[17px] h-[17px]" />
                     </button>
@@ -2289,9 +2884,13 @@ export default function FlashcardStudyPage() {
                     type="button"
                     onClick={handleShuffle}
                     title="Trộn thẻ"
-                    className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+                    className={`w-10 h-10 rounded-full border-2 flex items-center justify-center transition cursor-pointer ${
+                      isShuffled
+                        ? 'bg-[#EDEFFF] text-[#4255FF] border-[#94A1FF] hover:bg-[#E2E6F0] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                        : 'bg-[#F6F7FB] border-transparent hover:bg-[#E2E6F0] text-[#586380] dark:bg-[#202140] dark:hover:bg-[#343E63] dark:text-[#A8B1D1]'
+                    }`}
                   >
-                    <Shuffle className="w-[17px] h-[17px]" />
+                    <Shuffle className="w-[19px] h-[19px]" strokeWidth={2.1} />
                   </button>
                 </div>
               </div>
@@ -2327,19 +2926,22 @@ export default function FlashcardStudyPage() {
         isAuthenticated={isAuthenticated}
       />
 
-      {/* Today's Spaced Repetition Plan Popup (Larger Quizlet-style modal) */}
+      {/* Today's Spaced Repetition Plan Popup (+5px each side -> 766px, shifted up +7px, inner top +4px, cards -3px height) */}
       {fsrsPlanModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div
+          style={{ backgroundColor: 'rgba(40, 46, 62, 0.56)' }}
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 pt-4 pb-[116px] quizlet-popup-backdrop"
+        >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="fsrs-plan-title"
-            className="w-full max-w-[680px] rounded-3xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl p-7 sm:p-10 animate-slide-next"
+            className="w-full max-w-[766px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl px-5 sm:px-[32px] pt-[29px] pb-[20px] quizlet-popup-drop-in"
           >
             <div className="flex items-start justify-between gap-4">
               <h2
                 id="fsrs-plan-title"
-                className="text-xl sm:text-2xl font-extrabold text-[#282E3E] dark:text-white tracking-tight"
+                className="font-hurme text-xl sm:text-2xl font-bold text-[#282E3E] dark:text-white tracking-tight"
               >
                 Kế hoạch lặp lại ngắt quãng hôm nay
               </h2>
@@ -2356,8 +2958,8 @@ export default function FlashcardStudyPage() {
               </button>
             </div>
 
-            <div className="mt-7 grid grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-[#E8FBF3] dark:bg-[#12332A] px-6 py-8 sm:py-10 text-center">
+            <div className="mt-7 grid grid-cols-2 gap-[13px]">
+              <div className="rounded-2xl bg-[#E8FBF3] dark:bg-[#12332A] px-6 pt-[24px] pb-[25px] sm:pt-[32px] sm:pb-[33px] text-center">
                 <div className="text-sm sm:text-[15px] font-extrabold text-[#15803D] dark:text-[#3CCFAF]">
                   Thẻ cần ôn tập
                 </div>
@@ -2366,7 +2968,7 @@ export default function FlashcardStudyPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#F0F3FF] dark:bg-[#1E234A] px-6 py-8 sm:py-10 text-center">
+              <div className="rounded-2xl bg-[#F0F3FF] dark:bg-[#1E234A] px-6 pt-[24px] pb-[25px] sm:pt-[32px] sm:pb-[33px] text-center">
                 <div className="text-sm sm:text-[15px] font-extrabold text-[#4255FF] dark:text-[#8E9BFF]">
                   Thẻ mới
                 </div>
@@ -2376,7 +2978,7 @@ export default function FlashcardStudyPage() {
               </div>
             </div>
 
-            <div className="mt-8 pt-6 border-t border-[#EDEFF4] dark:border-[#2E3856] flex justify-end">
+            <div className="mt-[41px] pt-[20px] border-t border-[#EDEFF4] dark:border-[#2E3856] flex justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -2406,6 +3008,48 @@ export default function FlashcardStudyPage() {
         setTitle={setDetail?.title || ''}
         cards={setDetail?.cards || []}
       />
+
+      {/* Quick Edit Flashcard Modal */}
+      <EditFlashcardModal
+        open={editingCardModalOpen}
+        card={currentCard}
+        initialTermHtml={currentCardRich.termHtml || ''}
+        initialDefHtml={currentCardRich.defHtml || ''}
+        saving={savingCardEdit}
+        onClose={() => setEditingCardModalOpen(false)}
+        onSave={handleSaveCardEdit}
+      />
+
+      {/* Smooth Zoom-from-Thumbnail Landscape Image Lightbox (matches Detail CardPreviewDeck) */}
+      {zoomPreview.open &&
+        zoomPreview.src &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={closeImageZoom}
+            className={`fixed inset-0 z-[95] bg-[#1A1D28]/65 flex items-center justify-center p-6 cursor-zoom-out transition-opacity duration-200 ${
+              zoomPreview.expanded ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div
+              onClick={closeImageZoom}
+              style={{
+                transform: zoomPreview.expanded
+                  ? 'translate3d(0, 0, 0) scale(1)'
+                  : zoomPreview.fromTransform,
+                transition: 'transform 260ms cubic-bezier(0.2, 0.85, 0.25, 1)',
+              }}
+              className="w-[min(1020px,86vw)] aspect-[16/10] max-h-[80vh] rounded-[12px] overflow-hidden bg-white shadow-[0_24px_64px_rgba(15,23,42,0.45)] will-change-transform"
+            >
+              <img
+                src={zoomPreview.src}
+                alt={zoomPreview.alt}
+                className="w-full h-full object-cover select-none"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Settings, Volume2, VolumeX, X } from 'lucide-react';
 import TeamMascotIcon, { getTeamThemeColor } from './TeamMascotIcon';
 import ClassicLiveGameResultsView from './ClassicLiveGameResultsView';
 import liveGameApi from '../../api/liveGameApi';
+import { parseCardMedia } from '../../utils/cardMediaHelper';
 import { playMatchCorrectSound, playMatchWrongSound } from '../../utils/soundEffects';
 
 const MASCOT_POOLS = {
@@ -66,19 +67,20 @@ function buildRoundTiles(pool, pairCount, roundIdx) {
   const chosenPairs = shuffledPool.slice(0, Math.min(pairCount, shuffledPool.length));
   const tiles = [];
   chosenPairs.forEach((pair) => {
+    const media = parseCardMedia(pair);
     tiles.push({
       uid: `r${roundIdx}-${pair.cardId}-term`,
       cardId: pair.cardId,
       side: 'term',
-      text: pair.term || '',
-      imageUrl: null,
+      text: media.termImageUrl ? media.termText : media.termText || pair.term || '',
+      imageUrl: media.termImageUrl || null,
     });
     tiles.push({
       uid: `r${roundIdx}-${pair.cardId}-def`,
       cardId: pair.cardId,
       side: 'definition',
-      text: pair.definition || '',
-      imageUrl: pair.imageUrl || null,
+      text: media.defImageUrl ? media.defText : media.defText || pair.definition || '',
+      imageUrl: media.defImageUrl || null,
     });
   });
   return shuffleCopy(tiles);
@@ -479,9 +481,17 @@ export default function MatchLiveGameView({
         })}
       </div>
 
-      {/* Main 12-Card Match Grid (exact MatchGamePage.jsx layout, card height & Inter font-size scale) */}
-      <main className="flex-1 flex flex-col items-center justify-center px-[58px] sm:px-[124px] pt-6 pb-4 overflow-x-hidden">
-        <div className="w-full mx-auto grid grid-cols-3 sm:grid-cols-4 gap-[12px] sm:gap-[14px]">
+      {/* Main 12-Card Match Grid (exact MatchGamePage.jsx layout, tile dimensions, font & image rendering) */}
+      <main className="flex-1 flex items-center justify-center px-[24px] sm:px-[64px] lg:px-[104px] py-3 sm:py-4 overflow-x-hidden">
+        <div
+          className={`w-full mx-auto flex flex-wrap justify-center ${
+            tiles.length <= 4
+              ? 'max-w-[458px]'
+              : tiles.length <= 6
+                ? 'max-w-[693px]'
+                : 'max-w-[928px]'
+          } gap-[12px]`}
+        >
           {tiles.map((tile) => {
             const isCleared = clearedUids.has(tile.uid);
             const isSelected = selectedUids.includes(tile.uid);
@@ -489,31 +499,52 @@ export default function MatchLiveGameView({
             const isWrong = wrongFlashUids.has(tile.uid);
             const isFlippedUp = !hiddenCards || isSelected || isMatched || isWrong;
 
+            const tileWidthClass =
+              tiles.length <= 4
+                ? 'w-[calc((100%-12px)/2)]'
+                : tiles.length <= 6
+                  ? 'w-[calc((100%-12px)/2)] sm:w-[calc((100%-24px)/3)]'
+                  : 'w-[calc((100%-12px)/2)] sm:w-[calc((100%-24px)/3)] lg:w-[calc((100%-36px)/4)]';
+
             if (isCleared) {
               return (
                 <div
                   key={tile.uid}
-                  className="h-[calc((100vh-146px)/3)] min-h-[118px] max-h-[164px] invisible pointer-events-none"
+                  className={`${tileWidthClass} h-[calc((100vh-136px)/3)] min-h-[124px] max-h-[167px] invisible pointer-events-none`}
                 />
               );
             }
 
             const textLen = (tile.text || '').length;
             const textSizeClass =
-              textLen > 105
-                ? 'text-[15.5px] sm:text-[16.5px] leading-[1.35]'
-                : textLen > 50
-                  ? 'text-[16.5px] sm:text-[18.5px] leading-[1.35]'
-                  : 'text-[18.5px] sm:text-[21px] leading-[1.32]';
+              textLen > 110
+                ? 'text-[17px] leading-[24px]'
+                : textLen > 65
+                  ? 'text-[20px] leading-[28px]'
+                  : 'text-[24px] leading-[33.6px]';
 
-            // Memory Mode (Hidden cards ON): smooth 3D Y-axis card flip (Screenshots 4 & 5)
+            const hasImage = Boolean(tile.imageUrl);
+            const hasText = Boolean(tile.text && tile.text.trim());
+            const isImageOnly = hasImage && !hasText;
+            const isImageWithText = hasImage && hasText;
+
+            let overlayTintClass = '';
+            if (isMatched) {
+              overlayTintClass = 'bg-[#E8F9F1]/45 dark:bg-[#133A2E]/50';
+            } else if (isWrong) {
+              overlayTintClass = 'bg-[#FFF3F0]/45 dark:bg-[#3F1F1B]/50';
+            } else if (isSelected) {
+              overlayTintClass = 'bg-[#4255FF]/15 dark:bg-[#4255FF]/25';
+            }
+
+            // Memory Mode (Hidden cards ON): smooth 3D Y-axis card flip with MatchGamePage card styling
             if (hiddenCards) {
               return (
                 <button
                   key={tile.uid}
                   type="button"
                   onClick={() => handleTileClick(tile)}
-                  className={`perspective-1000 h-[calc((100vh-146px)/3)] min-h-[118px] max-h-[164px] w-full text-left cursor-pointer focus:outline-none ${
+                  className={`perspective-1000 ${tileWidthClass} h-[calc((100vh-136px)/3)] min-h-[124px] max-h-[167px] text-left cursor-pointer focus:outline-none ${
                     isMatched ? 'animate-match-correct pointer-events-none' : isWrong ? 'animate-match-shake' : ''
                   }`}
                 >
@@ -529,27 +560,45 @@ export default function MatchLiveGameView({
 
                     {/* Back Face: Revealed Term / Definition */}
                     <div
-                      className={`backface-hidden rotate-y-180 absolute inset-0 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center border-2 transition-colors ${
+                      className={`backface-hidden rotate-y-180 absolute inset-0 overflow-hidden rounded-2xl ${
+                        isImageOnly ? 'p-0' : 'p-2'
+                      } flex flex-col items-center justify-center text-center border-2 transition-colors ${
                         isMatched
                           ? 'bg-[#E8F9F1] dark:bg-[#133A2E] border-[#18AE79] text-[#18AE79] dark:text-[#34D399]'
                           : isWrong
                             ? 'bg-[#FFF3F0] dark:bg-[#3F1F1B] border-[#FF725B] text-[#E04F33] dark:text-[#FF8A75]'
-                            : 'bg-[#EEF1FF] dark:bg-[#2B3068] border-[#4255FF] text-[#353C52] dark:text-white'
+                            : 'bg-[#EEF1FF] dark:bg-[#2B3068] border-[#4255FF] text-[#282E3E] dark:text-white'
                       }`}
                     >
-                      {tile.imageUrl && (
+                      {hasImage && (
                         <img
                           src={tile.imageUrl}
-                          alt=""
-                          className="w-11 h-11 sm:w-12 sm:h-12 object-cover rounded-lg mb-2 shrink-0"
+                          alt={isImageOnly ? 'Hình ảnh thẻ' : ''}
+                          className={`absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${
+                            isImageWithText ? 'opacity-30' : ''
+                          }`}
                         />
                       )}
-                      <span
-                        style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
-                        className={`${textSizeClass} font-normal tracking-[-0.01em] line-clamp-6 break-words`}
-                      >
-                        {tile.text}
-                      </span>
+                      {isImageWithText && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-white/55 dark:bg-[#202140]/65 pointer-events-none"
+                        />
+                      )}
+                      {isImageWithText && overlayTintClass && (
+                        <span
+                          aria-hidden="true"
+                          className={`absolute inset-0 pointer-events-none ${overlayTintClass}`}
+                        />
+                      )}
+                      {hasText && (
+                        <span
+                          style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                          className={`relative z-10 w-full ${textSizeClass} font-normal tracking-normal text-center line-clamp-4 break-words`}
+                        >
+                          {tile.text}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </button>
@@ -558,7 +607,7 @@ export default function MatchLiveGameView({
 
             // Normal Mode (Hidden cards OFF): exact MatchGamePage.jsx card styling & typography
             let cardClasses =
-              'border-2 border-[#E2E6F0] dark:border-[#2E3856] bg-white dark:bg-[#202140] text-[#2E3856] dark:text-[#D5DBEF] hover:bg-[#F6F7FB] hover:border-[#C5CCD9] dark:hover:bg-[#2E3856]/60 transition-colors duration-150';
+              'border-2 border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] text-[#282E3E] dark:text-[#D5DBEF] shadow-[0_2px_8px_rgba(40,46,62,0.05)] hover:bg-[#F6F7FB] hover:border-[#D9DDE8] dark:hover:bg-[#2E3856]/60 transition-colors duration-150';
 
             if (isMatched) {
               cardClasses =
@@ -568,7 +617,7 @@ export default function MatchLiveGameView({
                 'bg-[#FFF3F0] dark:bg-[#3F1F1B] border-2 border-[#FF725B] text-[#E04F33] dark:text-[#FF8A75] animate-match-shake';
             } else if (isSelected) {
               cardClasses =
-                'bg-[#EEF1FF] dark:bg-[#2B3068] border-2 border-[#4255FF] text-[#353C52] dark:text-white transition-colors duration-150';
+                'bg-[#EEF1FF] dark:bg-[#2B3068] border-2 border-[#4255FF] text-[#282E3E] dark:text-white transition-colors duration-150';
             }
 
             return (
@@ -576,21 +625,39 @@ export default function MatchLiveGameView({
                 key={tile.uid}
                 type="button"
                 onClick={() => handleTileClick(tile)}
-                className={`h-[calc((100vh-146px)/3)] min-h-[118px] max-h-[164px] w-full rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center select-none cursor-pointer focus:outline-none ${cardClasses}`}
+                className={`${tileWidthClass} relative overflow-hidden h-[calc((100vh-136px)/3)] min-h-[124px] max-h-[167px] rounded-2xl ${
+                  isImageOnly ? 'p-0' : 'p-2'
+                } flex flex-col items-center justify-center text-center text-[20px] leading-[28px] select-none cursor-pointer focus:outline-none ${cardClasses}`}
               >
-                {tile.imageUrl && (
+                {hasImage && (
                   <img
                     src={tile.imageUrl}
-                    alt=""
-                    className="w-11 h-11 sm:w-12 sm:h-12 object-cover rounded-lg mb-2 shrink-0"
+                    alt={isImageOnly ? 'Hình ảnh thẻ' : ''}
+                    className={`absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${
+                      isImageWithText ? 'opacity-30' : ''
+                    }`}
                   />
                 )}
-                <span
-                  style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
-                  className={`${textSizeClass} font-normal tracking-[-0.01em] line-clamp-6 break-words`}
-                >
-                  {tile.text}
-                </span>
+                {isImageWithText && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-white/55 dark:bg-[#202140]/65 pointer-events-none"
+                  />
+                )}
+                {isImageWithText && overlayTintClass && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-0 pointer-events-none ${overlayTintClass}`}
+                  />
+                )}
+                {hasText && (
+                  <span
+                    style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                    className={`relative z-10 w-full ${textSizeClass} font-normal tracking-normal text-center line-clamp-4 break-words`}
+                  >
+                    {tile.text}
+                  </span>
+                )}
               </button>
             );
           })}

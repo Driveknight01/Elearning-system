@@ -2,6 +2,149 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Light.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Light.woff') format('woff');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Regular.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Regular.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-SemiBold.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-SemiBold.woff') format('woff');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Bold.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Bold.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Black.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-Black.woff') format('woff');
+  font-weight: 800 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-RegularObl.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-RegularObl.woff') format('woff');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-SemiBoldObl.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-SemiBoldObl.woff') format('woff');
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hurme Geometric Sans 2';
+  src: url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-BoldObl.woff2') format('woff2'),
+       url('/fonts/Hurme Geometric Sans 2/HurmeGeometricSans2-BoldObl.woff') format('woff');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+.font-hurme {
+  font-family: 'Hurme Geometric Sans 2', 'HurmeGeometricSans2', 'Be Vietnam Pro', 'Plus Jakarta Sans', sans-serif !important;
+  word-spacing: -0.04em;
+  letter-spacing: -0.01em;
+}
+
+.ai-chat-prose {
+  font-family: 'Hurme Geometric Sans 2', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -0.015em;
+  word-spacing: -0.07em;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ai-chat-prose strong {
+  font-weight: 700;
+}
+
+.ai-chat-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ai-chat-prose .katex,
+.ai-chat-math-display .katex,
+.ai-chat-math-inline .katex {
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-weight: 400;
+}
+
+.ai-chat-math-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ai-chat-math-display .katex-display {
+  margin: 0;
+  padding: 2px 0;
+  overflow: visible;
+}
+
+.ai-chat-math-display .katex {
+  font-size: 1.15em;
+}
+
+.ai-chat-math-inline .katex {
+  font-size: 1.05em;
+}
+
+.ai-chat-prose li .ai-chat-math-inline .katex {
+  font-size: 1.12em;
+}
+
+::selection {
+  background-color: #DCE1FE;
+  color: #282E3E;
+}
+
+.dark ::selection {
+  background-color: rgba(66, 85, 255, 0.42);
+  color: #FFFFFF;
+}
+
 @keyframes liveRadarInner {
   0%, 100% { opacity: 0.25; transform: scale(0.92); }
   45% { opacity: 1; transform: scale(1); }
@@ -335,6 +478,66 @@ html.theme-transitioning *::after {
 
 .animate-party-popper {
   animation: partyPopperPop 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes checkDrawFade {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 28;
+    transform: scale(0.75);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: scale(1);
+  }
+}
+
+.animate-check-draw-fade {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  transform-origin: center;
+  animation: checkDrawFade 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Transparent-track white scrollbar shifted slightly away from right screen edge */
+.backdrop-white-scrollbar::-webkit-scrollbar {
+  width: 14px;
+  background: transparent;
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(232, 236, 244, 0.92);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.98);
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-button:single-button {
+  display: block;
+  height: 16px;
+  background: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M5 0L10 6H0L5 0Z' fill='rgba(232,236,244,0.9)'/%3E%3C/svg%3E");
+}
+
+.backdrop-white-scrollbar::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0H10L5 6L0 0Z' fill='rgba(232,236,244,0.9)'/%3E%3C/svg%3E");
 }
 
 @keyframes checkPopIn {
@@ -862,23 +1065,25 @@ html.theme-transitioning *::after {
   display: none;
 }
 
-.modal-soft-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(147, 155, 180, 0.35) transparent;
+@supports not selector(::-webkit-scrollbar) {
+  .modal-soft-scrollbar {
+    scrollbar-width: auto;
+    scrollbar-color: rgba(147, 155, 180, 0.45) transparent;
+  }
 }
 .modal-soft-scrollbar::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
 }
 .modal-soft-scrollbar::-webkit-scrollbar-track {
   background: transparent;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 .modal-soft-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(147, 155, 180, 0.35);
+  background-color: rgba(147, 155, 180, 0.42);
   border-radius: 9999px;
 }
 .modal-soft-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(147, 155, 180, 0.55);
+  background-color: rgba(147, 155, 180, 0.62);
 }
 
 @keyframes blocksCellPop {
@@ -1046,6 +1251,64 @@ html.theme-transitioning *::after {
   animation: gemDropFall var(--drop-ms, 340ms) cubic-bezier(0.22, 0.85, 0.36, 1) both;
 }
 
+@keyframes chatUserBubblePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 16px, 0) scale(0.82);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-1px, -1px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.chat-user-bubble-in {
+  transform-origin: bottom right;
+  animation: chatUserBubblePop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes aiGenStatusSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+.ai-gen-status-step {
+  animation: aiGenStatusSlide 1350ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes aiGenStatusSlideHold {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ai-gen-status-step-hold {
+  animation: aiGenStatusSlideHold 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media print {
   @page {
     margin: 14mm 16mm;
@@ -1055,4 +1318,161 @@ html.theme-transitioning *::after {
     background: #ffffff !important;
     color: #0f172a !important;
   }
+}
+
+/* Liquid-Glass 3D "Hỏi EMind" Pill Button */
+.emind-glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: linear-gradient(
+    180deg,
+    #28374b 0%,
+    #192434 26%,
+    #121b27 68%,
+    #1b2738 100%
+  );
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
+    inset 0 6px 14px rgba(196, 222, 255, 0.16),
+    inset 0 -2px 4px rgba(188, 218, 255, 0.28),
+    inset 0 0 10px rgba(7, 12, 20, 0.58),
+    0 10px 26px rgba(15, 23, 42, 0.32),
+    0 3px 10px rgba(28, 54, 88, 0.24);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    filter 180ms ease;
+}
+
+.emind-glass-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.78),
+    inset 0 7px 16px rgba(206, 228, 255, 0.22),
+    inset 0 -2px 5px rgba(198, 225, 255, 0.34),
+    inset 0 0 10px rgba(7, 12, 20, 0.5),
+    0 14px 30px rgba(15, 23, 42, 0.38),
+    0 4px 14px rgba(56, 110, 178, 0.28);
+}
+
+.emind-glass-btn:active {
+  transform: translateY(0) scale(0.98);
+  filter: brightness(0.98);
+}
+
+.emind-glass-btn__rim {
+  position: absolute;
+  inset: 2px;
+  border-radius: 9999px;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.02) 32%,
+    rgba(255, 255, 255, 0) 65%,
+    rgba(195, 224, 255, 0.12) 100%
+  );
+}
+
+.emind-glass-btn__gloss {
+  position: absolute;
+  top: 2px;
+  left: 8px;
+  right: 8px;
+  height: 46%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    90% 110% at 14% 0%,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.12) 42%,
+    rgba(255, 255, 255, 0) 78%
+  );
+}
+
+.emind-glass-btn__label {
+  text-shadow: 0 1px 2px rgba(6, 11, 20, 0.45);
+}
+
+.dark .emind-glass-btn {
+  border-color: rgba(214, 232, 255, 0.42);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.65),
+    inset 0 6px 14px rgba(196, 222, 255, 0.18),
+    inset 0 -2px 4px rgba(188, 218, 255, 0.3),
+    inset 0 0 10px rgba(7, 12, 20, 0.58),
+    0 10px 28px rgba(0, 0, 0, 0.52),
+    0 0 18px rgba(96, 165, 250, 0.18);
+}
+
+@keyframes chatSuggestionSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chat-suggestion-slide-up {
+  opacity: 0;
+  animation: chatSuggestionSlideUp 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gemStarRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--star-x, 0px), 0px, 0) scale(0.5);
+  }
+  18% {
+    opacity: 0.95;
+    transform: translate3d(var(--star-x, 0px), -14px, 0) scale(1.08);
+  }
+  80% {
+    opacity: 0.95;
+    transform: translate3d(var(--star-dx, 0px), calc(var(--star-dy, -120px) + 6px), 0) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--star-dx, 0px), var(--star-dy, -120px), 0) scale(0.45);
+  }
+}
+
+.animate-gem-star-rise {
+  opacity: 0;
+  animation: gemStarRise 1180ms cubic-bezier(0.22, 1, 0.36, 1) var(--star-delay, 0ms) forwards;
+}
+
+@keyframes movesCountBump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-moves-bump {
+  animation: movesCountBump 460ms cubic-bezier(0.22, 1, 0.36, 1);
 }

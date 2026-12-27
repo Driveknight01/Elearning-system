@@ -195,7 +195,10 @@ export default function SmartAssistBar({
         setErrorMessage('Đã xảy ra lỗi khi tạo thẻ. Hãy thử nhập nội dung khác hoặc tự tạo thẻ thủ công.');
         return;
       }
-      onGeneratedCards?.(generated);
+      onGeneratedCards?.(generated, {
+        detectedTermLang: res?.data?.detectedTermLang || '',
+        detectedDefLang: res?.data?.detectedDefLang || '',
+      });
       setPrompt('');
       setAttachedFiles([]);
     } catch (err) {

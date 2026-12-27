@@ -12,6 +12,8 @@ import TeamMascotIcon, { getTeamThemeColor } from './TeamMascotIcon';
 import ClassicLiveGameResultsView from './ClassicLiveGameResultsView';
 import UserAvatar from '../common/UserAvatar';
 import liveGameApi from '../../api/liveGameApi';
+import iconOptionsGear from '../../assets/modes/icon-options-gear.jpg';
+import { isPlaceholderCardText, parseCardMedia } from '../../utils/cardMediaHelper';
 import liveSoundEngine from '../../utils/liveSoundEngine';
 
 const ELIMINATED_OPTION_TOKEN = '__ELIMINATED__';
@@ -199,6 +201,23 @@ export default function ClassicLiveGameView({
     };
   }, [pinCode, effectiveParticipantId, room?.status]);
 
+  const resolveSideMedia = (rawText, rawImageUrl, isDefSide) => {
+    const cleanText = rawText || '';
+    const parsed = rawImageUrl
+      ? parseCardMedia({
+          term: isDefSide ? '_' : cleanText,
+          definition: isDefSide ? cleanText : '_',
+          imageUrl: rawImageUrl,
+        })
+      : null;
+    const imageUrl = isDefSide ? parsed?.defImageUrl || null : parsed?.termImageUrl || null;
+    const showText = Boolean(cleanText && (!imageUrl || !isPlaceholderCardText(cleanText)));
+    return {
+      text: showText ? cleanText : '',
+      imageUrl,
+    };
+  };
+
   // React to teammate's answer in TEAM_LIVE FIRST (wrong -> red screen, correct -> green banner)
   useEffect(() => {
     if (!latestScoreEvent || !isTeamMode || !myTeamName) return;
@@ -217,10 +236,35 @@ export default function ClassicLiveGameView({
         setTeammateCorrectBanner(null);
         setFrozenProgress({ ...latestProgressSnapshotRef.current });
         setWrongStartedKey((k) => k + 1);
+        const isPromptDef = room?.promptSide === 'DEFINITION';
+        const promptRawText = latestScoreEvent.prompt || currentQuestion?.prompt || '';
+        const selectedRawText = latestScoreEvent.selectedAnswer || '';
+        const correctRawText = latestScoreEvent.correctAnswer || '';
+        const promptResolved = resolveSideMedia(
+          promptRawText,
+          currentQuestion?.imageUrl,
+          isPromptDef
+        );
+        const correctResolved = resolveSideMedia(
+          correctRawText,
+          currentQuestion?.imageUrl,
+          !isPromptDef
+        );
+        const matchedOptIdx = Array.isArray(currentQuestion?.options)
+          ? currentQuestion.options.findIndex((o) => o === selectedRawText)
+          : -1;
+        const selectedRawImg =
+          matchedOptIdx >= 0 && Array.isArray(currentQuestion?.optionImageUrls)
+            ? currentQuestion.optionImageUrls[matchedOptIdx] || ''
+            : '';
+        const selectedResolved = resolveSideMedia(selectedRawText, selectedRawImg, !isPromptDef);
         setWrongOverlay({
-          prompt: latestScoreEvent.prompt || currentQuestion?.prompt || '',
-          selectedAnswer: latestScoreEvent.selectedAnswer || '',
-          correctAnswer: latestScoreEvent.correctAnswer || '',
+          prompt: promptResolved.text,
+          promptImageUrl: promptResolved.imageUrl,
+          selectedAnswer: selectedResolved.text,
+          selectedAnswerImageUrl: selectedResolved.imageUrl,
+          correctAnswer: correctResolved.text,
+          correctAnswerImageUrl: correctResolved.imageUrl,
           answeredByNickname: latestScoreEvent.answeredByNickname || 'Đồng đội',
           isMyClick: false,
         });
@@ -236,7 +280,7 @@ export default function ClassicLiveGameView({
         }, 1600);
       }
     }
-  }, [latestScoreEvent, isTeamMode, myTeamName, myParticipantId, currentQuestion?.prompt]);
+  }, [latestScoreEvent, isTeamMode, myTeamName, myParticipantId, currentQuestion, room?.promptSide]);
 
   // Sync incoming private QUESTION_ASSIGNED event from STOMP
   useEffect(() => {
@@ -366,10 +410,32 @@ export default function ClassicLiveGameView({
         setTeammateCorrectBanner(null);
         setFrozenProgress({ ...latestProgressSnapshotRef.current });
         setWrongStartedKey((k) => k + 1);
+        const isPromptDef = room?.promptSide === 'DEFINITION';
+        const selectedRawImg = Array.isArray(currentQuestion.optionImageUrls)
+          ? currentQuestion.optionImageUrls[optionIndex] || ''
+          : '';
+        const promptResolved = resolveSideMedia(
+          fb.prompt || answeredPrompt,
+          currentQuestion.imageUrl,
+          isPromptDef
+        );
+        const selectedResolved = resolveSideMedia(
+          fb.selectedAnswer || optionText,
+          selectedRawImg,
+          !isPromptDef
+        );
+        const correctResolved = resolveSideMedia(
+          fb.correctAnswer || '',
+          currentQuestion.imageUrl,
+          !isPromptDef
+        );
         setWrongOverlay({
-          prompt: fb.prompt || answeredPrompt,
-          selectedAnswer: fb.selectedAnswer || optionText,
-          correctAnswer: fb.correctAnswer || '',
+          prompt: promptResolved.text,
+          promptImageUrl: promptResolved.imageUrl,
+          selectedAnswer: selectedResolved.text,
+          selectedAnswerImageUrl: selectedResolved.imageUrl,
+          correctAnswer: correctResolved.text,
+          correctAnswerImageUrl: correctResolved.imageUrl,
           answeredByNickname: myPlayer?.nickname || 'Bạn',
           isMyClick: true,
         });
@@ -513,7 +579,7 @@ export default function ClassicLiveGameView({
         <div className="flex items-center justify-end gap-2.5">
           {/* Score progress counter + circular avatar with tight colored border (zero white gap) */}
           <div className="flex items-center gap-2.5 mr-1">
-            <span className="text-[16.5px] font-semibold text-[#282E3E] dark:text-white tabular-nums">
+            <span className="font-hurme text-[20px] leading-[28px] font-normal text-[#282E3E] dark:text-white tabular-nums">
               {displayedMyProgress} / {targetCount}
             </span>
             <div
@@ -549,12 +615,12 @@ export default function ClassicLiveGameView({
                 type="button"
                 onClick={onToggleMute}
                 aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-                className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#454F6B] dark:text-[#D9DDE8] transition cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#586380] dark:text-[#D9DDE8] transition cursor-pointer"
               >
                 {muted ? (
-                  <VolumeX className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                  <VolumeX className="w-[20px] h-[20px]" strokeWidth={2.1} />
                 ) : (
-                  <Volume2 className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                  <Volume2 className="w-[20px] h-[20px]" strokeWidth={2.1} />
                 )}
               </button>
 
@@ -562,9 +628,13 @@ export default function ClassicLiveGameView({
                 type="button"
                 onClick={onOpenOptions}
                 aria-label="Cài đặt"
-                className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#454F6B] dark:text-[#D9DDE8] transition cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#586380] dark:text-[#D9DDE8] transition cursor-pointer"
               >
-                <Settings className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                <img
+                  src={iconOptionsGear}
+                  alt="Cài đặt"
+                  className="w-[20px] h-[20px] object-contain mix-blend-multiply dark:invert"
+                />
               </button>
 
               <button
@@ -729,35 +799,92 @@ export default function ClassicLiveGameView({
 
       {/* Main Content Area */}
       {wrongOverlay ? (
-        /* SCREENSHOT 3: Wrong Answer Learning Review (expanded +12px each side, aligned with banner text, +8px below prompt) */
-        <main className="flex-1 w-full max-w-[964px] mx-auto px-6 pt-12 pb-16 flex flex-col">
-          <h2 className="text-[32px] sm:text-[42px] font-extrabold text-[#282E3E] dark:text-white text-center tracking-tight leading-tight">
-            {wrongOverlay.prompt}
-          </h2>
+        /* Wrong Answer Learning Review — supports text-only, image-only, and image+text for both prompt and answers */
+        <main className="flex-1 w-full max-w-[1048px] mx-auto px-5 sm:px-6 pt-[6px] pb-16 flex flex-col items-center">
+          <div className="w-full max-w-[1000px] min-h-[154px] p-[16px] flex items-center justify-center gap-[24px]">
+            {wrongOverlay.promptImageUrl && wrongOverlay.prompt ? (
+              <>
+                <div className="w-[171px] h-[122px] shrink-0 overflow-hidden">
+                  <img
+                    src={wrongOverlay.promptImageUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <h2
+                  style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                  className="flex-1 text-[36px] sm:text-[48px] font-semibold text-[#282E3E] dark:text-white text-center leading-[48px] sm:leading-[72px] tracking-normal break-words"
+                >
+                  {wrongOverlay.prompt}
+                </h2>
+              </>
+            ) : wrongOverlay.promptImageUrl ? (
+              <div className="w-[171px] h-[122px] shrink-0 overflow-hidden">
+                <img
+                  src={wrongOverlay.promptImageUrl}
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            ) : (
+              <h2
+                style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                className="w-full text-[36px] sm:text-[48px] font-semibold text-[#282E3E] dark:text-white text-center leading-[48px] sm:leading-[72px] tracking-normal break-words"
+              >
+                {wrongOverlay.prompt}
+              </h2>
+            )}
+          </div>
 
-          <div className="mt-[56px] space-y-8 w-full">
+          <div className="mt-[28px] space-y-8 w-full max-w-[968px]">
             <div>
-              <p className="text-[14.5px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+              <p className="font-hurme text-[15px] font-normal text-[#586380] dark:text-[#A8B1D1]">
                 {wrongOverlay.isMyClick
                   ? 'Bạn cho rằng:'
                   : `${wrongOverlay.answeredByNickname} đã chọn:`}
               </p>
-              <p className="mt-2.5 text-[16px] text-[#282E3E] dark:text-white leading-relaxed">
-                {wrongOverlay.selectedAnswer || '(Không có đáp án)'}
-              </p>
+              <div className="mt-3 flex items-center gap-6">
+                {wrongOverlay.selectedAnswerImageUrl && (
+                  <div className="w-[168px] h-[120px] shrink-0 overflow-hidden">
+                    <img
+                      src={wrongOverlay.selectedAnswerImageUrl}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                {(wrongOverlay.selectedAnswer || !wrongOverlay.selectedAnswerImageUrl) && (
+                  <p className="font-hurme text-[16px] leading-[26px] text-[#282E3E] dark:text-white break-words">
+                    {wrongOverlay.selectedAnswer || '(Không có đáp án)'}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div>
-              <p className="text-[14.5px] font-bold text-[#23B26D]">Đáp án đúng:</p>
-              <p className="mt-2.5 text-[16px] text-[#282E3E] dark:text-white leading-relaxed">
-                {wrongOverlay.correctAnswer}
-              </p>
+              <p className="font-hurme text-[15px] font-semibold text-[#23B26D]">Đáp án đúng:</p>
+              <div className="mt-3 flex items-center gap-6">
+                {wrongOverlay.correctAnswerImageUrl && (
+                  <div className="w-[168px] h-[120px] shrink-0 overflow-hidden">
+                    <img
+                      src={wrongOverlay.correctAnswerImageUrl}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                {(wrongOverlay.correctAnswer || !wrongOverlay.correctAnswerImageUrl) && (
+                  <p className="font-hurme text-[16px] leading-[26px] text-[#282E3E] dark:text-white break-words">
+                    {wrongOverlay.correctAnswer}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </main>
       ) : (
-        /* SCREENSHOTS 1, 2, 4: Prompt + 2x2 Answer Cards (+10px each side, -3px height, shifted down 6px) */
-        <main className="flex-1 w-full max-w-[996px] mx-auto px-5 sm:px-8 pt-10 sm:pt-12 pb-16 flex flex-col items-center">
+        /* Exact specs from reference screenshots: 1000x154 prompt band (p-16px, 194x122 left image + 48px/72px semibold text), 968px 2x2 grid (128px height, 16px padding/gap, fixed 132x96 image box for image+text), Hurme answer text */
+        <main className="flex-1 w-full max-w-[1048px] mx-auto px-5 sm:px-6 pt-[6px] pb-16 flex flex-col items-center">
           {!currentQuestion ? (
             <div className="flex-1 flex flex-col items-center justify-center py-20">
               <div className="w-10 h-10 rounded-full border-4 border-[#ECEFFF] border-t-[#4255FF] animate-spin" />
@@ -767,21 +894,72 @@ export default function ClassicLiveGameView({
             </div>
           ) : (
             <>
-              <h2 className="text-[32px] sm:text-[42px] font-extrabold text-[#282E3E] dark:text-white text-center tracking-tight leading-snug max-w-[820px]">
-                {currentQuestion.prompt}
-              </h2>
+              {(() => {
+                const isPromptDef = room?.promptSide === 'DEFINITION';
+                const { text: promptText, imageUrl: promptImg } = resolveSideMedia(
+                  currentQuestion.prompt,
+                  currentQuestion.imageUrl,
+                  isPromptDef
+                );
+                return (
+                  <div className="w-full max-w-[1000px] min-h-[154px] p-[16px] flex items-center justify-center gap-[24px]">
+                    {promptImg && promptText ? (
+                      <>
+                        <div className="w-[171px] h-[122px] shrink-0 overflow-hidden">
+                          <img
+                            src={promptImg}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <h2
+                          style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                          className="flex-1 text-[36px] sm:text-[48px] font-semibold text-[#282E3E] dark:text-white text-center leading-[48px] sm:leading-[72px] tracking-normal break-words"
+                        >
+                          {promptText}
+                        </h2>
+                      </>
+                    ) : promptImg ? (
+                      <div className="w-[171px] h-[122px] shrink-0 overflow-hidden">
+                        <img
+                          src={promptImg}
+                          alt=""
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <h2
+                        style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                        className="w-full text-[36px] sm:text-[48px] font-semibold text-[#282E3E] dark:text-white text-center leading-[48px] sm:leading-[72px] tracking-normal break-words"
+                      >
+                        {promptText}
+                      </h2>
+                    )}
+                  </div>
+                );
+              })()}
 
-              <div className="mt-[51px] sm:mt-[59px] w-full grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+              <div className="mt-[24px] w-full max-w-[952px] grid grid-cols-1 sm:grid-cols-2 gap-[16px]">
                 {(currentQuestion.options || []).map((optText, idx) => {
                   const isEliminatedSlot = optText === ELIMINATED_OPTION_TOKEN;
                   const isCorrectCard = correctAnimIdx === idx;
+                  const isPromptDef = room?.promptSide === 'DEFINITION';
+                  const rawOptImg = Array.isArray(currentQuestion.optionImageUrls)
+                    ? currentQuestion.optionImageUrls[idx] || ''
+                    : '';
+                  const { text: cleanOptText, imageUrl: optImg } = resolveSideMedia(
+                    optText,
+                    rawOptImg,
+                    !isPromptDef
+                  );
+                  const showOptText = Boolean(cleanOptText);
 
                   if (isEliminatedSlot) {
                     return (
                       <div
                         key={`${currentQuestion.roundNumber}-${idx}`}
                         aria-label="Đã trả lời"
-                        className="min-h-[137px] max-h-[165px] rounded-[16px] bg-white dark:bg-[#202140] px-7 py-4 shadow-[0_2px_10px_rgba(40,46,62,0.04)] flex items-center justify-center select-none"
+                        className="h-[128px] rounded-[16px] bg-white dark:bg-[#202140] p-[16px] flex items-center justify-center select-none"
                       >
                         <Check className="w-7 h-7 text-[#282E3E] dark:text-[#D9DDE8]" strokeWidth={2.5} />
                       </div>
@@ -794,17 +972,42 @@ export default function ClassicLiveGameView({
                       type="button"
                       disabled={submitting || correctAnimIdx !== null}
                       onClick={() => handleSelectOption(optText, idx)}
-                      className={`min-h-[137px] max-h-[165px] rounded-[16px] px-7 py-4 transition-all duration-200 flex items-center justify-center text-left cursor-pointer ${
+                      className={`font-hurme h-[128px] rounded-[16px] p-[16px] transition-all duration-200 flex items-center cursor-pointer ${
                         isCorrectCard
-                          ? 'bg-[#94F2C5] border-[2.5px] border-[#94F2C5] text-white live-correct-sway shadow-[0_12px_30px_rgba(35,178,109,0.28)] z-10'
-                          : 'bg-white dark:bg-[#202140] border-[2.5px] border-transparent hover:border-[#FFB26B] hover:shadow-[0_6px_18px_rgba(255,159,67,0.14)] shadow-[0_2px_10px_rgba(40,46,62,0.04)] overflow-y-auto modal-soft-scrollbar'
+                          ? 'justify-center bg-[#94F2C5] border-[2.5px] border-[#94F2C5] text-white live-correct-sway shadow-[0_12px_30px_rgba(35,178,109,0.28)] z-10'
+                          : optImg && showOptText
+                            ? 'justify-start bg-white dark:bg-[#202140] border-[2.5px] border-transparent hover:border-[#FFB26B] overflow-hidden'
+                            : optImg
+                              ? 'justify-center bg-white dark:bg-[#202140] border-[2.5px] border-transparent hover:border-[#FFB26B] overflow-hidden'
+                              : 'justify-center bg-white dark:bg-[#202140] border-[2.5px] border-transparent hover:border-[#FFB26B] overflow-y-auto modal-soft-scrollbar'
                       }`}
                     >
                       {isCorrectCard ? (
                         <Check className="w-9 h-9 text-white" strokeWidth={3.2} />
+                      ) : optImg && showOptText ? (
+                        <>
+                          <div className="w-[134px] h-[96px] shrink-0 overflow-hidden">
+                            <img
+                              src={optImg}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <span className="font-hurme flex-1 text-[16px] leading-[26px] font-normal text-[#282E3E] dark:text-[#EDEFF4] text-center line-clamp-3 break-words">
+                            {cleanOptText}
+                          </span>
+                        </>
+                      ) : optImg ? (
+                        <div className="w-[134px] h-[96px] shrink-0 overflow-hidden">
+                          <img
+                            src={optImg}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                       ) : (
-                        <span className="w-full text-[16px] sm:text-[16.5px] leading-[1.55] font-normal text-[#282E3E] dark:text-[#EDEFF4]">
-                          {optText}
+                        <span className="font-hurme w-full text-[16px] leading-[26px] font-normal text-[#282E3E] dark:text-[#EDEFF4] text-center line-clamp-3 break-words">
+                          {cleanOptText}
                         </span>
                       )}
                     </button>

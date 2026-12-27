@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowLeftRight,
+  ChevronLeft,
   Keyboard,
   Link2,
   Loader2,
@@ -24,11 +25,13 @@ import OcrScanModal from '../components/editor/OcrScanModal';
 import AccessControlModal from '../components/editor/AccessControlModal';
 import DeleteSetConfirmModal from '../components/editor/DeleteSetConfirmModal';
 import GeneratedCardReviewRow from '../components/editor/GeneratedCardReviewRow';
+import { rememberSelectedLanguage } from '../components/editor/LanguagePickerPopover';
 import SmartAssistBar from '../components/editor/SmartAssistBar';
 import flashcardApi from '../api/flashcardApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 import { createDraftCard, normalizePrefillData } from '../utils/bulkCardParser';
+import { encodeCardImages, parseCardMedia } from '../utils/cardMediaHelper';
 import {
   getSetDraftById,
   hasDraftContent,
@@ -78,6 +81,7 @@ export default function SetEditorPage() {
   const { user } = useAuthStore();
 
   const isEditMode = Boolean(id);
+  const fromChatbot = Boolean(location.state?.fromChatbot);
   const requestedDraftId = !isEditMode ? searchParams.get('draftId') : null;
   const forceNewDraft = !isEditMode && searchParams.get('new') === '1';
   const prefillData = !isEditMode ? location.state?.prefillData : null;
@@ -121,6 +125,7 @@ export default function SetEditorPage() {
   const [smartAssistOpen, setSmartAssistOpen] = useState(false);
   const [selectedCardKeys, setSelectedCardKeys] = useState([]);
   const [pendingAiCards, setPendingAiCards] = useState([]);
+  const [pendingAiLanguages, setPendingAiLanguages] = useState({ termLang: '', defLang: '' });
   const [pendingModifiedByKey, setPendingModifiedByKey] = useState({}); // { [clientKey]: { term, definition, imageUrl } }
   const bottomSearchInputRef = useRef(null);
   const shortcutsRef = useRef(null);
@@ -175,6 +180,8 @@ export default function SetEditorPage() {
         definition: c.definition || '',
         hint: c.hint || '',
         imageUrl: c.imageUrl || '',
+        termImageUrl: c.termImageUrl || '',
+        defImageUrl: c.defImageUrl || '',
         audioUrl: c.audioUrl || '',
         conceptTag: c.conceptTag || '',
         imageSide: c.imageSide || 'definition',
@@ -308,12 +315,14 @@ export default function SetEditorPage() {
     if (!draftHydrated || loadingPage) return;
 
     const cleanCards = cards.map(
-      ({ id: cardId, term, definition, hint, imageUrl, audioUrl, conceptTag, imageSide }) => ({
+      ({ id: cardId, term, definition, hint, imageUrl, termImageUrl, defImageUrl, audioUrl, conceptTag, imageSide }) => ({
         id: cardId || null,
         term,
         definition,
         hint,
         imageUrl,
+        termImageUrl,
+        defImageUrl,
         audioUrl,
         conceptTag,
         imageSide,
@@ -355,7 +364,7 @@ export default function SetEditorPage() {
 
     const hasContent =
       Boolean(title.trim() || description.trim()) ||
-      cleanCards.some((c) => c.term.trim() || c.definition.trim() || c.imageUrl);
+      cleanCards.some((c) => c.term.trim() || c.definition.trim() || c.imageUrl || c.termImageUrl || c.defImageUrl);
 
     if (!hasContent) {
       removeSetDraft(userIdKey, activeDraftId);
@@ -462,17 +471,21 @@ export default function SetEditorPage() {
           sourceType: set.sourceType || 'MANUAL',
           cards:
             Array.isArray(set.cards) && set.cards.length > 0
-              ? set.cards.map((c) =>
-                  createDraftCard({
+              ? set.cards.map((c) => {
+                  const media = parseCardMedia(c);
+                  return createDraftCard({
                     id: c.id,
-                    term: c.term || '',
-                    definition: c.definition || '',
+                    term: media.termImageUrl && !media.hasTermText ? '' : (c.term || ''),
+                    definition: media.defImageUrl && !media.hasDefText ? '' : (c.definition || ''),
                     hint: c.hint || '',
-                    imageUrl: c.imageUrl || '',
+                    imageUrl: media.imageUrl || '',
+                    imageSide: media.imageSide,
+                    termImageUrl: media.termImageUrl || '',
+                    defImageUrl: media.defImageUrl || '',
                     audioUrl: c.audioUrl || '',
                     conceptTag: c.conceptTag || '',
-                  })
-                )
+                  });
+                })
               : [createDraftCard()],
         };
 
@@ -590,7 +603,7 @@ export default function SetEditorPage() {
     setCards((prev) =>
       prev.map((c, i) => (i === index ? { ...c, [field]: value } : c))
     );
-    if (field === 'imageUrl' || field === 'audioUrl') {
+    if (field === 'imageUrl' || field === 'termImageUrl' || field === 'defImageUrl' || field === 'audioUrl') {
       triggerAutoSaveFeedback(true);
     }
   };
@@ -891,7 +904,27 @@ export default function SetEditorPage() {
     );
   };
 
-  const handleSmartAssistGenerated = (generatedCards) => {
+  const isBlankEditorCard = (c) =>
+    !c?.term?.trim() &&
+    !c?.definition?.trim() &&
+    !c?.imageUrl?.trim() &&
+    !c?.termImageUrl?.trim() &&
+    !c?.defImageUrl?.trim() &&
+    !c?.audioUrl?.trim() &&
+    !(c?.mcOptions || []).some((opt) => opt && opt.trim());
+
+  const applyDetectedAiLanguages = () => {
+    if (!termLang && pendingAiLanguages.termLang) {
+      setTermLang(pendingAiLanguages.termLang);
+      rememberSelectedLanguage(pendingAiLanguages.termLang);
+    }
+    if (!defLang && pendingAiLanguages.defLang) {
+      setDefLang(pendingAiLanguages.defLang);
+      rememberSelectedLanguage(pendingAiLanguages.defLang);
+    }
+  };
+
+  const handleSmartAssistGenerated = (generatedCards, meta = {}) => {
     const incoming = generatedCards || [];
     const nextModified = {};
     const nextNew = [];
@@ -926,6 +959,13 @@ export default function SetEditorPage() {
       });
     });
 
+    if (meta?.detectedTermLang || meta?.detectedDefLang) {
+      setPendingAiLanguages({
+        termLang: meta.detectedTermLang || '',
+        defLang: meta.detectedDefLang || '',
+      });
+    }
+
     if (Object.keys(nextModified).length > 0) {
       setPendingModifiedByKey((prev) => ({ ...prev, ...nextModified }));
       setSelectedCardKeys([]);
@@ -957,6 +997,7 @@ export default function SetEditorPage() {
       delete next[clientKey];
       return next;
     });
+    applyDetectedAiLanguages();
     triggerAutoSaveFeedback(true);
   };
 
@@ -977,13 +1018,26 @@ export default function SetEditorPage() {
       imageUrl: target.imageUrl || '',
       imageSide: 'definition',
     });
-    setCards((prev) => [...prev, acceptedDraft]);
-    setPendingAiCards((prev) => prev.filter((c) => c.tempId !== tempId));
+    setCards((prev) => (prev.every(isBlankEditorCard) ? [acceptedDraft] : [...prev, acceptedDraft]));
+    setPendingAiCards((prev) => {
+      const next = prev.filter((c) => c.tempId !== tempId);
+      if (next.length === 0 && Object.keys(pendingModifiedByKey).length === 0) {
+        setPendingAiLanguages({ termLang: '', defLang: '' });
+      }
+      return next;
+    });
+    applyDetectedAiLanguages();
     triggerAutoSaveFeedback(true);
   };
 
   const handleDiscardSingleAiCard = (tempId) => {
-    setPendingAiCards((prev) => prev.filter((c) => c.tempId !== tempId));
+    setPendingAiCards((prev) => {
+      const next = prev.filter((c) => c.tempId !== tempId);
+      if (next.length === 0 && Object.keys(pendingModifiedByKey).length === 0) {
+        setPendingAiLanguages({ termLang: '', defLang: '' });
+      }
+      return next;
+    });
   };
 
   const handleAcceptAllAiCards = () => {
@@ -1000,6 +1054,9 @@ export default function SetEditorPage() {
     );
 
     setCards((prev) => {
+      if (modEntries.length === 0 && acceptedNewDrafts.length > 0 && prev.every(isBlankEditorCard)) {
+        return acceptedNewDrafts;
+      }
       const updated = prev.map((c) => {
         const mod = pendingModifiedByKey[c.clientKey];
         if (!mod) return c;
@@ -1014,8 +1071,10 @@ export default function SetEditorPage() {
       });
       return [...updated, ...acceptedNewDrafts];
     });
+    applyDetectedAiLanguages();
     setPendingModifiedByKey({});
     setPendingAiCards([]);
+    setPendingAiLanguages({ termLang: '', defLang: '' });
     setSelectedCardKeys([]);
     triggerAutoSaveFeedback(true);
   };
@@ -1023,10 +1082,16 @@ export default function SetEditorPage() {
   const handleDiscardAllAiCards = () => {
     setPendingModifiedByKey({});
     setPendingAiCards([]);
+    setPendingAiLanguages({ termLang: '', defLang: '' });
   };
 
   const totalPendingAiCount =
     pendingAiCards.length + Object.keys(pendingModifiedByKey).length;
+  const hideBlankCardsForAiReview =
+    pendingAiCards.length > 0 &&
+    cards.length > 0 &&
+    cards.every(isBlankEditorCard) &&
+    Object.keys(pendingModifiedByKey).length === 0;
 
   useEffect(() => {
     if (termLang && defLang && langErrorMsg) {
@@ -1040,7 +1105,7 @@ export default function SetEditorPage() {
 
     const trimmedTitle = title.trim();
     const nonBlankCards = cards.filter(
-      (c) => c.term.trim() || c.definition.trim() || c.imageUrl?.trim()
+      (c) => c.term.trim() || c.definition.trim() || c.imageUrl?.trim() || c.termImageUrl?.trim() || c.defImageUrl?.trim()
     );
     const cardsToSave = nonBlankCards.length > 0 ? nonBlankCards : cards;
 
@@ -1064,16 +1129,21 @@ export default function SetEditorPage() {
       return;
     }
 
-    const payloadCards = cardsToSave.map((c, idx) => ({
-      ...(c.id ? { id: c.id } : {}),
-      term: c.term.trim() || '...',
-      definition: c.definition.trim() || '...',
-      ...(c.hint?.trim() ? { hint: c.hint.trim() } : {}),
-      ...(c.imageUrl?.trim() ? { imageUrl: c.imageUrl.trim() } : {}),
-      ...(c.audioUrl?.trim() ? { audioUrl: c.audioUrl.trim() } : {}),
-      ...(c.conceptTag?.trim() ? { conceptTag: c.conceptTag.trim() } : {}),
-      orderIndex: idx,
-    }));
+    const payloadCards = cardsToSave.map((c, idx) => {
+      const termImg = c.termImageUrl || (c.imageSide === 'term' ? c.imageUrl : '') || '';
+      const defImg = c.defImageUrl || (c.imageSide !== 'term' ? c.imageUrl : '') || '';
+      const encodedImageUrl = encodeCardImages(termImg, defImg);
+      return {
+        ...(c.id ? { id: c.id } : {}),
+        term: c.term.trim() || '...',
+        definition: c.definition.trim() || '...',
+        ...(c.hint?.trim() ? { hint: c.hint.trim() } : {}),
+        ...(encodedImageUrl ? { imageUrl: encodedImageUrl } : {}),
+        ...(c.audioUrl?.trim() ? { audioUrl: c.audioUrl.trim() } : {}),
+        ...(c.conceptTag?.trim() ? { conceptTag: c.conceptTag.trim() } : {}),
+        orderIndex: idx,
+      };
+    });
 
     const basePayload = {
       title: trimmedTitle,
@@ -1199,9 +1269,20 @@ export default function SetEditorPage() {
       >
         <div className="w-full max-w-[1448px] mx-auto px-3 sm:px-[28px] py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-[20px] sm:text-[22px] font-extrabold tracking-tight text-[#282E3E] dark:text-white">
-              {isEditMode ? 'Chỉnh sửa học phần' : 'Tạo một học phần mới'}
-            </h1>
+            {isEditMode && fromChatbot ? (
+              <button
+                type="button"
+                onClick={() => navigate(`/sets/${id}`)}
+                className="inline-flex items-center text-left text-[#4252FB] hover:text-[#3342DB] dark:text-[#8B98FF] dark:hover:text-[#A8B1FF] font-hurme text-[16px] font-semibold leading-[24px] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.5} />
+                <span className="ml-2">Trở về học phần</span>
+              </button>
+            ) : (
+              <h1 className="text-[20px] sm:text-[22px] font-extrabold tracking-tight text-[#282E3E] dark:text-white">
+                {isEditMode ? 'Chỉnh sửa học phần' : 'Tạo một học phần mới'}
+              </h1>
+            )}
             {langErrorMsg && (
               <p className="mt-1 text-[13.5px] font-bold text-[#C81E32] dark:text-rose-400">
                 {langErrorMsg}
@@ -1351,6 +1432,8 @@ export default function SetEditorPage() {
               <span>Nhập</span>
             </button>
 
+            {/* Tạm ẩn nút Quét ảnh OCR — giữ nguyên state, modal và chức năng */}
+            {false && (
             <button
               type="button"
               onClick={() => setOcrModalOpen(true)}
@@ -1384,6 +1467,7 @@ export default function SetEditorPage() {
               </svg>
               <span>Quét ảnh OCR</span>
             </button>
+            )}
 
             {!smartAssistOpen && (
               <button
@@ -1620,77 +1704,78 @@ export default function SetEditorPage() {
 
         {/* Card Rows */}
         <div className="space-y-[22px]">
-          {displayedCards.length === 0 ? (
-            <div className="py-12 text-center rounded-2xl bg-[#F6F7FB] dark:bg-[#202140] text-sm font-semibold text-[#586380] dark:text-[#A8B1D1]">
-              Không tìm thấy thẻ nào khớp với "{cardSearchQuery}".
-            </div>
-          ) : (
-            displayedCards.map(({ card, index }) => {
-              const pendingMod = pendingModifiedByKey[card.clientKey];
-              if (pendingMod) {
+          {!hideBlankCardsForAiReview &&
+            (displayedCards.length === 0 ? (
+              <div className="py-12 text-center rounded-2xl bg-[#F6F7FB] dark:bg-[#202140] text-sm font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                Không tìm thấy thẻ nào khớp với "{cardSearchQuery}".
+              </div>
+            ) : (
+              displayedCards.map(({ card, index }) => {
+                const pendingMod = pendingModifiedByKey[card.clientKey];
+                if (pendingMod) {
+                  return (
+                    <GeneratedCardReviewRow
+                      key={`mod_${card.clientKey}`}
+                      mode="modified"
+                      card={pendingMod}
+                      originalCard={card}
+                      displayNumber={index + 1}
+                      onAccept={() => handleAcceptModifiedCard(card.clientKey)}
+                      onDiscard={() => handleDiscardModifiedCard(card.clientKey)}
+                    />
+                  );
+                }
+
+                const isRowDragging = pointerDrag !== null && pointerDrag.fromIdx === index;
+                let siblingShiftY = 0;
+                if (pointerDrag && !isRowDragging) {
+                  if (index > pointerDrag.fromIdx && index <= pointerDrag.targetIdx) {
+                    siblingShiftY = -pointerDrag.draggedHeight;
+                  } else if (index < pointerDrag.fromIdx && index >= pointerDrag.targetIdx) {
+                    siblingShiftY = pointerDrag.draggedHeight;
+                  }
+                }
                 return (
-                  <GeneratedCardReviewRow
-                    key={`mod_${card.clientKey}`}
-                    mode="modified"
-                    card={pendingMod}
-                    originalCard={card}
-                    displayNumber={index + 1}
-                    onAccept={() => handleAcceptModifiedCard(card.clientKey)}
-                    onDiscard={() => handleDiscardModifiedCard(card.clientKey)}
+                  <CardEditorRow
+                    key={card.clientKey}
+                    rowRef={(el) => {
+                      if (el) cardRowRefs.current[card.clientKey] = el;
+                      else delete cardRowRefs.current[card.clientKey];
+                    }}
+                    card={card}
+                    index={index}
+                    total={cards.length}
+                    allCards={cards}
+                    termLang={termLang}
+                    defLang={defLang}
+                    onChangeTermLang={setTermLang}
+                    onChangeDefLang={setDefLang}
+                    autoSuggestEnabled={autoSuggestEnabled}
+                    isDragging={isRowDragging}
+                    isAnyDragging={pointerDrag !== null}
+                    dragOffsetY={isRowDragging ? pointerDrag.offsetY : siblingShiftY}
+                    dragReservedHeight={isRowDragging ? pointerDrag.fromHeight : null}
+                    showValidationErrors={showValidationErrors}
+                    showSelectToggle={smartAssistOpen || totalPendingAiCount > 0}
+                    isSelected={selectedCardKeys.includes(card.clientKey)}
+                    onToggleSelect={toggleSelectCardKey}
+                    onChange={handleCardChange}
+                    onFieldCommit={() => triggerAutoSaveFeedback()}
+                    onApplySuggestion={handleApplySuggestion}
+                    onDelete={handleDeleteCard}
+                    onInsertAfter={handleInsertAfter}
+                    onPointerDragStart={handlePointerDragStart}
                   />
                 );
-              }
+              })
+            ))}
 
-              const isRowDragging = pointerDrag !== null && pointerDrag.fromIdx === index;
-              let siblingShiftY = 0;
-              if (pointerDrag && !isRowDragging) {
-                if (index > pointerDrag.fromIdx && index <= pointerDrag.targetIdx) {
-                  siblingShiftY = -pointerDrag.draggedHeight;
-                } else if (index < pointerDrag.fromIdx && index >= pointerDrag.targetIdx) {
-                  siblingShiftY = pointerDrag.draggedHeight;
-                }
-              }
-              return (
-                <CardEditorRow
-                  key={card.clientKey}
-                  rowRef={(el) => {
-                    if (el) cardRowRefs.current[card.clientKey] = el;
-                    else delete cardRowRefs.current[card.clientKey];
-                  }}
-                  card={card}
-                  index={index}
-                  total={cards.length}
-                  allCards={cards}
-                  termLang={termLang}
-                  defLang={defLang}
-                  onChangeTermLang={setTermLang}
-                  onChangeDefLang={setDefLang}
-                  autoSuggestEnabled={autoSuggestEnabled}
-                  isDragging={isRowDragging}
-                  isAnyDragging={pointerDrag !== null}
-                  dragOffsetY={isRowDragging ? pointerDrag.offsetY : siblingShiftY}
-                  dragReservedHeight={isRowDragging ? pointerDrag.fromHeight : null}
-                  showValidationErrors={showValidationErrors}
-                  showSelectToggle={smartAssistOpen || totalPendingAiCount > 0}
-                  isSelected={selectedCardKeys.includes(card.clientKey)}
-                  onToggleSelect={toggleSelectCardKey}
-                  onChange={handleCardChange}
-                  onFieldCommit={() => triggerAutoSaveFeedback()}
-                  onApplySuggestion={handleApplySuggestion}
-                  onDelete={handleDeleteCard}
-                  onInsertAfter={handleInsertAfter}
-                  onPointerDragStart={handlePointerDragStart}
-                />
-              );
-            })
-          )}
-
-          {/* Read-only AI-generated cards awaiting Accept or Discard (Image 4) */}
+          {/* Read-only AI-generated cards awaiting Accept or Discard */}
           {pendingAiCards.map((aiCard, aiIdx) => (
             <GeneratedCardReviewRow
               key={aiCard.tempId}
               card={aiCard}
-              displayNumber={cards.length + aiIdx + 1}
+              displayNumber={hideBlankCardsForAiReview ? aiIdx + 1 : cards.length + aiIdx + 1}
               onAccept={() => handleAcceptSingleAiCard(aiCard.tempId)}
               onDiscard={() => handleDiscardSingleAiCard(aiCard.tempId)}
             />

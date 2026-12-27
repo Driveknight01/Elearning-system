@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -33,6 +34,7 @@ import {
 } from '../utils/studyFriendsSession';
 import { useAuthStore } from '../store/useAuthStore';
 import { readCardStudyStats, recordCardStudyExposure } from '../utils/cardStatsStorage';
+import { isFormulaFace, parseCardMedia } from '../utils/cardMediaHelper';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 import {
@@ -50,10 +52,74 @@ import {
   playStreakFireSound,
 } from '../utils/soundEffects';
 
+function LearnGearIcon({ className = 'w-[23px] h-[23px]' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.1" fill="currentColor" />
+    </svg>
+  );
+}
+
 function normalizeText(value, smartGrading = true) {
   const raw = value || '';
   if (!smartGrading) return raw.trim();
   return raw.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function normalizeStrictStyle(value) {
+  return (value || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[.,!?;:'"“”‘’]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function stripDiacritics(value) {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+function levenshteinDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
+}
+
+function getAcceptedCandidates(expected, acceptSingleAnswer) {
+  const base = (expected || '').trim();
+  if (!base) return [''];
+  if (!acceptSingleAnswer) return [base];
+  const parts = base
+    .split(/[\/,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? Array.from(new Set([base, ...parts])) : [base];
 }
 
 function shuffleArray(items) {
@@ -70,18 +136,15 @@ const MAX_VISIBLE_SEGMENTS = 6;
 
 function computeSegmentPlan(total) {
   const safeTotal = Math.max(1, total);
-  if (safeTotal < 3) {
-    return { segmentsCount: safeTotal, stepSize: 1 };
+  if (safeTotal < 7) {
+    return { segmentsCount: 1, stepSize: safeTotal };
   }
   if (safeTotal < 21) {
-    const segmentsCount = 3;
-    const stepSize = Math.ceil(safeTotal / segmentsCount); // e.g. 15 -> 5, 12 -> 4, 13 -> 5
+    const segmentsCount = 2;
+    const stepSize = Math.ceil(safeTotal / segmentsCount);
     return { segmentsCount, stepSize };
   }
-  const segmentsCount = Math.min(
-    MAX_VISIBLE_SEGMENTS,
-    Math.ceil(safeTotal / CARDS_PER_ROUND)
-  );
+  const segmentsCount = 3;
   const stepSize = Math.ceil(safeTotal / segmentsCount);
   return { segmentsCount, stepSize };
 }
@@ -96,6 +159,53 @@ const STAR_BURST_VECTORS = [
   { tx: '-36px', ty: '0px' },
   { tx: '-26px', ty: '-26px' },
 ];
+
+const LEARN_CONFETTI_COLORS = ['#4255FF', '#FFCD1F', '#3CCFAF', '#F43F8E', '#38BDF8', '#A855F7', '#FB923C'];
+const LEARN_CONFETTI_PIECES = Array.from({ length: 46 }, (_, i) => ({
+  left: ((i * 37) % 98) + 1,
+  w: i % 3 === 0 ? 8 : 10,
+  h: i % 3 === 0 ? 8 : 5,
+  round: i % 5 === 0,
+  color: LEARN_CONFETTI_COLORS[i % LEARN_CONFETTI_COLORS.length],
+  drift: ((i % 7) - 3) * 28,
+  rot: (i % 2 === 0 ? 1 : -1) * (360 + (i % 5) * 90),
+  delay: (i % 10) * 110,
+  dur: 2500 + (i % 6) * 280,
+}));
+
+function LearnConfettiCelebration({ burstKey }) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), 4300);
+    return () => window.clearTimeout(timer);
+  }, [burstKey]);
+
+  if (!visible) return null;
+
+  return (
+    <div className="fixed inset-0 pointer-events-none overflow-hidden z-40" aria-hidden="true">
+      {LEARN_CONFETTI_PIECES.map((piece, idx) => (
+        <span
+          key={`${burstKey}-${idx}`}
+          className="animate-confetti-piece absolute top-0 block"
+          style={{
+            left: `${piece.left}%`,
+            width: `${piece.w}px`,
+            height: `${piece.h}px`,
+            backgroundColor: piece.color,
+            borderRadius: piece.round ? '9999px' : '2px',
+            '--confetti-drift': `${piece.drift}px`,
+            '--confetti-rot': `${piece.rot}deg`,
+            '--confetti-delay': `${piece.delay}ms`,
+            '--confetti-duration': `${piece.dur}ms`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 function QuizletFlameBadge({ count, glowing = false, shaking = false }) {
   return (
@@ -180,13 +290,13 @@ function SegmentedProgressBar({
 
   return (
     <div className="sticky top-16 z-20 bg-white/95 dark:bg-[#0A092D]/95 backdrop-blur">
-      <div className="max-w-[920px] w-full mx-auto px-4 pt-2 pb-4">
+      <div className="max-w-[920px] w-full mx-auto px-4 pt-[5px] pb-[19px]">
         <div
           className={`relative flex items-center gap-2.5 ${
             smokeShakeActive ? 'animate-bar-shake' : fireBurstActive ? 'animate-[barShake_750ms_ease-in-out_4]' : ''
           }`}
         >
-          <div className="flex-1 relative h-3.5">
+          <div className="flex-1 relative h-[16px]">
             <div
               className="w-full h-full grid gap-1.5"
               style={{ gridTemplateColumns: `repeat(${segmentsCount}, minmax(0, 1fr))` }}
@@ -477,6 +587,7 @@ export default function AdaptiveLearnPage() {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [allOptionsOpen, setAllOptionsOpen] = useState(false);
+  const [summaryRestartOpen, setSummaryRestartOpen] = useState(false);
 
   // Unified Quizlet-style Learn Options
   const [settings, setSettings] = useState({
@@ -485,6 +596,9 @@ export default function AdaptiveLearnPage() {
     soundEnabled: true,
     autoTts: false,
     smartGrading: true,
+    gradingMode: 'moderate',
+    retypeCorrectAnswer: false,
+    acceptSingleAnswer: false,
     promptSide: 'TERM',
     enabledTypes: ['MULTIPLE_CHOICE', 'WRITTEN'],
   });
@@ -498,6 +612,7 @@ export default function AdaptiveLearnPage() {
   const [switchingMode, setSwitchingMode] = useState(false);
   const [flipCount, setFlipCount] = useState(0);
   const [writtenInput, setWrittenInput] = useState('');
+  const [retypeInput, setRetypeInput] = useState('');
   const [showWrittenHint, setShowWrittenHint] = useState(false);
   const [isGradingWritten, setIsGradingWritten] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -517,8 +632,65 @@ export default function AdaptiveLearnPage() {
   const [selectedGoal, setSelectedGoal] = useState('memorize');
   const [prefsToastVisible, setPrefsToastVisible] = useState(false);
   const [prefsToastKey, setPrefsToastKey] = useState(0);
+  const [zoomPreview, setZoomPreview] = useState({
+    open: false,
+    expanded: false,
+    src: '',
+    alt: '',
+    fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+  });
+  const zoomCloseTimerRef = useRef(null);
   const hasMountedSettingsRef = useRef(false);
   const suppressNextPrefsToastRef = useRef(false);
+
+  const closeImageZoom = useCallback(() => {
+    setZoomPreview((prev) => (prev.open ? { ...prev, expanded: false } : prev));
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    zoomCloseTimerRef.current = setTimeout(() => {
+      setZoomPreview({
+        open: false,
+        expanded: false,
+        src: '',
+        alt: '',
+        fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+      });
+    }, 220);
+  }, []);
+
+  const openImageZoom = (src, alt, imgEl) => {
+    if (!src) return;
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    let fromTransform = 'translate3d(0, 0, 0) scale(0.25)';
+    if (imgEl && typeof window !== 'undefined') {
+      const rect = imgEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const targetWidth = Math.min(920, vw * 0.82);
+      const dx = rect.left + rect.width / 2 - vw / 2;
+      const dy = rect.top + rect.height / 2 - vh / 2;
+      const scale = Math.max(0.14, Math.min(0.55, rect.width / targetWidth));
+      fromTransform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${scale.toFixed(3)})`;
+    }
+    setZoomPreview({ open: true, expanded: false, src, alt: alt || '', fromTransform });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setZoomPreview((prev) => (prev.open ? { ...prev, expanded: true } : prev));
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!zoomPreview.open) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeImageZoom();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [zoomPreview.open, closeImageZoom]);
+
+  useEffect(() => () => {
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+  }, []);
 
   const goalStorageKey = resolvedSetId
     ? `smartflash_learn_goal_${resolvedSetId}`
@@ -591,6 +763,7 @@ export default function AdaptiveLearnPage() {
     setJumpToNextSegment(false);
     setFlipCount(0);
     setWrittenInput('');
+    setRetypeInput('');
     setShowWrittenHint(false);
     setFeedback(null);
     missedCardIdsRef.current = new Set();
@@ -707,10 +880,38 @@ export default function AdaptiveLearnPage() {
             baseCardsRef.current = Array.isArray(saved.baseCards) ? saved.baseCards : saved.questions;
             missedCardIdsRef.current = new Set(saved.missedCardIds || []);
             completedModeKeysRef.current = new Set(saved.completedModeKeys || []);
-            setQuestions(saved.questions);
-            setTotalUniqueCards(saved.totalUniqueCards || saved.questions.length);
-            setCurrentIndex(saved.currentIndex);
-            setKnownCount(saved.knownCount || 0);
+
+            const restoredTypes = Array.isArray(saved.settings?.enabledTypes) && saved.settings.enabledTypes.length > 0
+              ? saved.settings.enabledTypes
+              : settings.enabledTypes;
+            const activeModeCount = restoredTypes.length >= 3 ? 2 : Math.max(1, restoredTypes.length);
+            const uniqueBaseIds = new Set(baseCardsRef.current.map((c) => c.cardId));
+            const uniqueBaseCount = uniqueBaseIds.size || detail?.cards?.length || 0;
+            const expectedMaxTotal = uniqueBaseCount * activeModeCount;
+            const savedTotal = Number(saved.totalUniqueCards || saved.questions.length);
+
+            if (uniqueBaseCount > 0 && savedTotal > expectedMaxTotal) {
+              // Auto-heal stale resumed queues where switching 2 modes -> 1 mode kept duplicated items
+              const rebuiltRemaining = rebuildRemainingQueue(
+                baseCardsRef.current,
+                completedModeKeysRef.current,
+                restoredTypes,
+                Boolean(saved.settings?.shuffle),
+                missedCardIdsRef.current,
+                saved.questions.slice(saved.currentIndex)
+              );
+              const safeKnown = Math.min(Number(saved.knownCount || 0), Math.max(0, expectedMaxTotal - rebuiltRemaining.length));
+              setQuestions(rebuiltRemaining);
+              setTotalUniqueCards(safeKnown + rebuiltRemaining.length);
+              setCurrentIndex(0);
+              setKnownCount(safeKnown);
+            } else {
+              setQuestions(saved.questions);
+              setTotalUniqueCards(savedTotal);
+              setCurrentIndex(saved.currentIndex);
+              setKnownCount(saved.knownCount || 0);
+            }
+
             setAnswers(Array.isArray(saved.answers) ? saved.answers : []);
             setStreak(saved.streak || 0);
             if (saved.settings) {
@@ -862,13 +1063,26 @@ export default function AdaptiveLearnPage() {
 
     // Preserve exact progress bar state (`knownCount` & `totalUniqueCards`) when switching modes, shuffle, or promptSide
     const applyInPlaceRetype = (cardsSource) => {
-      const remainingTail = retypeRemainingItems(
-        questions.slice(currentIndex),
-        cardsSource,
-        settings.enabledTypes,
-        shuffleChanged ? settings.shuffle : false
-      );
-      setQuestions((prevQ) => [...prevQ.slice(0, currentIndex), ...remainingTail]);
+      if (typesChanged) {
+        const remainingQueue = rebuildRemainingQueue(
+          cardsSource,
+          completedModeKeysRef.current,
+          settings.enabledTypes,
+          settings.shuffle,
+          missedCardIdsRef.current,
+          questions.slice(currentIndex)
+        );
+        setQuestions((prevQ) => [...prevQ.slice(0, currentIndex), ...remainingQueue]);
+        setTotalUniqueCards(knownCount + remainingQueue.length);
+      } else {
+        const remainingTail = retypeRemainingItems(
+          questions.slice(currentIndex),
+          cardsSource,
+          settings.enabledTypes,
+          shuffleChanged ? settings.shuffle : false
+        );
+        setQuestions((prevQ) => [...prevQ.slice(0, currentIndex), ...remainingTail]);
+      }
       setFeedback(null);
       setWrittenInput('');
       setShowWrittenHint(false);
@@ -1003,7 +1217,63 @@ export default function AdaptiveLearnPage() {
     setDetail?.shareToken,
   ]);
 
-  const currentQuestion = questions[currentIndex] || null;
+  const rawCurrentQuestion = questions[currentIndex] || null;
+
+  const currentQuestion = useMemo(() => {
+    if (!rawCurrentQuestion) return null;
+    const allSetCards = setDetail?.cards || [];
+    const promptIsDef = settings.promptSide === 'DEFINITION';
+    const matchedCard = allSetCards.find(
+      (c) => String(c.id) === String(rawCurrentQuestion.cardId)
+    );
+    if (!matchedCard) return rawCurrentQuestion;
+
+    const cardMedia = parseCardMedia(matchedCard);
+    const primaryImg = promptIsDef ? cardMedia.defImageUrl : cardMedia.termImageUrl;
+    const otherImg = promptIsDef ? cardMedia.termImageUrl : cardMedia.defImageUrl;
+    const primaryHasTxt = promptIsDef ? cardMedia.hasDefText : cardMedia.hasTermText;
+    const otherHasTxt = promptIsDef ? cardMedia.hasTermText : cardMedia.hasDefText;
+    const primaryTxt = promptIsDef ? cardMedia.defText : cardMedia.termText;
+    const otherTxt = promptIsDef ? cardMedia.termText : cardMedia.defText;
+
+    // Auto-flip reversed card: if prompt side has no image but answer side has image (and no text on image side, or WRITTEN needs text answer)
+    const shouldReverse =
+      !primaryImg &&
+      Boolean(otherImg) &&
+      primaryHasTxt &&
+      (!otherHasTxt || rawCurrentQuestion.questionType === 'WRITTEN');
+
+    if (!shouldReverse) {
+      return rawCurrentQuestion;
+    }
+
+    const effectiveExpected = primaryTxt || rawCurrentQuestion.prompt || '';
+    const effectivePrompt = otherHasTxt ? otherTxt : '';
+
+    let fixedOptions = rawCurrentQuestion.options;
+    if (Array.isArray(rawCurrentQuestion.options) && rawCurrentQuestion.options.length > 0) {
+      const oldExpectedNorm = normalizeText(rawCurrentQuestion.expectedAnswer, true);
+      const hasOld = rawCurrentQuestion.options.some(
+        (opt) => normalizeText(opt, true) === oldExpectedNorm
+      );
+      if (hasOld) {
+        fixedOptions = rawCurrentQuestion.options.map((opt) =>
+          normalizeText(opt, true) === oldExpectedNorm ? effectiveExpected : opt
+        );
+      } else if (!rawCurrentQuestion.options.some((opt) => normalizeText(opt, true) === normalizeText(effectiveExpected, true))) {
+        fixedOptions = [effectiveExpected, ...rawCurrentQuestion.options.slice(1)];
+      }
+    }
+
+    return {
+      ...rawCurrentQuestion,
+      prompt: effectivePrompt,
+      expectedAnswer: effectiveExpected,
+      imageUrl: otherImg,
+      options: fixedOptions,
+      _effectivePromptIsDef: !promptIsDef,
+    };
+  }, [rawCurrentQuestion, setDetail?.cards, settings.promptSide]);
   const totalQuestions = questions.length;
 
   // Auto-open hint in Written mode if the learner missed this card 2+ times (scaffolding)
@@ -1063,6 +1333,8 @@ export default function AdaptiveLearnPage() {
               studyMode: 'LEARN',
               resumeStateJson: {
                 adaptiveLearn: null,
+                progressPercent: 100,
+                learnCompleted: true,
               },
             },
             queryToken || setDetail?.shareToken
@@ -1164,33 +1436,48 @@ export default function AdaptiveLearnPage() {
       const runTransition = () => {
         if (nextIdx < nextQueueLength) {
           const { stepSize } = computeSegmentPlan(totalUniqueCards);
-          // Trigger Round Break ONLY when a segment milestone is reached AND not on a streak (>= 10)
-          if (isCorrect && nextKnown > 0 && nextKnown % stepSize === 0 && nextKnown < totalUniqueCards) {
+          const hitSegmentMilestone =
+            isCorrect && nextKnown > 0 && nextKnown % stepSize === 0 && nextKnown < totalUniqueCards;
+          const finishedPassWithMissed =
+            !isCorrect &&
+            nextKnown < totalUniqueCards &&
+            (nextIdx % stepSize === 0 || nextIdx >= totalUniqueCards);
+
+          // Trigger Round Break on segment milestone OR when finishing a pass with missed cards (and not on a >=10 streak)
+          if (hitSegmentMilestone || finishedPassWithMissed) {
             // Pull missed cards from earlier segments to the front of the new progress segment
             setQuestions((prev) =>
               prioritizeMissedAtSegmentStart(prev, nextIdx, missedCardIdsRef.current, 2)
             );
             if (activeStreak < 10) {
               setJumpToNextSegment(false);
-              setStarBurstActive(true);
+              if (hitSegmentMilestone) {
+                setStarBurstActive(true);
+              }
               if (settings.soundEnabled) {
                 playRoundCompleteSound();
               }
-              const recentKnownCards = nextAnswers
-                .filter((a) => a._isCorrect)
-                .slice(-stepSize)
-                .map((a) => ({
+              const seenCardIds = new Set();
+              const recentRoundCards = [];
+              const sourceAnswers = nextAnswers.slice(-Math.max(stepSize, totalUniqueCards));
+              for (let i = sourceAnswers.length - 1; i >= 0; i -= 1) {
+                const a = sourceAnswers[i];
+                if (!a || seenCardIds.has(a.cardId)) continue;
+                seenCardIds.add(a.cardId);
+                recentRoundCards.unshift({
                   cardId: a.cardId,
                   prompt: a._prompt,
                   expectedAnswer: a._expectedAnswer,
                   imageUrl: a._imageUrl,
                   starred: a._starred,
-                }));
+                });
+                if (recentRoundCards.length >= stepSize) break;
+              }
 
               setTimeout(() => {
                 setStarBurstActive(false);
                 setSwipeAnim('');
-                setRoundBreakCards(recentKnownCards);
+                setRoundBreakCards(recentRoundCards);
                 setJumpToNextSegment(true);
                 setCurrentIndex(nextIdx);
                 setFlipCount(0);
@@ -1199,7 +1486,7 @@ export default function AdaptiveLearnPage() {
                 setFeedback(null);
                 setSlideInKey((k) => k + 1);
                 questionStartedAtRef.current = Date.now();
-              }, 640);
+              }, hitSegmentMilestone ? 640 : 280);
               return;
             }
             // On a streak (>= 10): skip Round Break and jump to start of next segment
@@ -1393,30 +1680,63 @@ export default function AdaptiveLearnPage() {
 
     const expected = currentQuestion.expectedAnswer || '';
     const mode = settings.gradingMode || 'moderate';
+    const candidates = getAcceptedCandidates(expected, settings.acceptSingleAnswer);
 
-    // Fast local exact match
-    if (normalizeText(trimmed, true) === normalizeText(expected, true)) {
+    // 1. Exact or strict style match (capitalization, punctuation, parentheticals)
+    const isExactMatch = candidates.some(
+      (cand) =>
+        normalizeText(trimmed, true) === normalizeText(cand, true) ||
+        normalizeStrictStyle(trimmed) === normalizeStrictStyle(cand)
+    );
+    if (isExactMatch) {
       recordAndShowFeedback({ userAnswer: trimmed }, true, trimmed, false, false);
       return;
     }
     if (mode === 'strict') {
+      setRetypeInput('');
       recordAndShowFeedback({ userAnswer: trimmed }, false, trimmed, false, false);
       return;
     }
 
-    // Approach 2: Semantic Embedding via ai-ml-service (with silent fallback on offline/timeout)
+    // 2. Local typo / Vietnamese accent check for Moderate & Relaxed
+    const normUser = stripDiacritics(normalizeStrictStyle(trimmed));
+    const isLocalTypoMatch = candidates.some((cand) => {
+      const normCand = stripDiacritics(normalizeStrictStyle(cand));
+      if (!normCand) return false;
+      if (normUser === normCand) return true;
+      const maxDist = normCand.length >= 6 ? 2 : normCand.length >= 3 ? 1 : 0;
+      return maxDist > 0 && levenshteinDistance(normUser, normCand) <= maxDist;
+    });
+    if (isLocalTypoMatch) {
+      recordAndShowFeedback({ userAnswer: trimmed }, true, trimmed, false, true);
+      return;
+    }
+
+    // 3. Semantic Embedding via ai-ml-service (with silent fallback on offline/timeout)
     setIsGradingWritten(true);
     try {
-      const res = await assessmentApi.gradeSemanticAnswer({
-        userAnswer: trimmed,
-        expectedAnswer: expected,
-        gradingMode: mode,
-      });
-      const verdict = res?.verdict || 'WRONG';
-      const isCorrect = verdict === 'EXACT' || verdict === 'CLOSE_ENOUGH';
-      const isCloseEnough = verdict === 'CLOSE_ENOUGH';
-      recordAndShowFeedback({ userAnswer: trimmed }, isCorrect, trimmed, false, isCloseEnough);
+      for (const cand of candidates) {
+        const res = await assessmentApi.gradeSemanticAnswer({
+          userAnswer: trimmed,
+          expectedAnswer: cand,
+          gradingMode: mode,
+        });
+        const verdict = res?.verdict || 'WRONG';
+        if (verdict === 'EXACT' || verdict === 'CLOSE_ENOUGH') {
+          recordAndShowFeedback(
+            { userAnswer: trimmed },
+            true,
+            trimmed,
+            false,
+            verdict === 'CLOSE_ENOUGH'
+          );
+          return;
+        }
+      }
+      setRetypeInput('');
+      recordAndShowFeedback({ userAnswer: trimmed }, false, trimmed, false, false);
     } catch {
+      setRetypeInput('');
       recordAndShowFeedback({ userAnswer: trimmed }, false, trimmed, false, false);
     } finally {
       setIsGradingWritten(false);
@@ -1519,9 +1839,8 @@ export default function AdaptiveLearnPage() {
     const onKeyDown = (e) => {
       if (goalModalOpen || popoverOpen || allOptionsOpen || loading || summary || !currentQuestion) return;
 
-      // Dev/test shortcut: press '1' in Study with Friends mode to jump straight to Group Results screen
+      // Dev/test shortcut: press '1' to jump straight to Results screen across all Learn modes
       if (
-        friends.isFriendsMode &&
         e.key === '1' &&
         document.activeElement?.tagName !== 'INPUT' &&
         document.activeElement?.tagName !== 'TEXTAREA'
@@ -1536,6 +1855,7 @@ export default function AdaptiveLearnPage() {
           scorePercent: quickPct,
           correctCount: totalAns > 0 ? correctAns : Math.round((totalUniqueCards || 1) * 0.75),
           totalQuestions: totalAns > 0 ? totalAns : totalUniqueCards || 1,
+          completedAt: Date.now(),
         });
         return;
       }
@@ -1549,6 +1869,15 @@ export default function AdaptiveLearnPage() {
         return;
       }
       if (feedback) {
+        const mustRetype =
+          currentQuestion.questionType === 'WRITTEN' &&
+          !feedback.isCorrect &&
+          !feedback.isSkipped &&
+          Boolean(settings.retypeCorrectAnswer) &&
+          normalizeStrictStyle(retypeInput) !== normalizeStrictStyle(feedback.expectedAnswer);
+        if (mustRetype || document.activeElement?.tagName === 'INPUT') {
+          return;
+        }
         if (
           (!feedback.isCorrect || feedback.isCloseEnough) &&
           !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(e.key)
@@ -1693,14 +2022,21 @@ export default function AdaptiveLearnPage() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0A092D] text-[#282E3E] dark:text-white flex flex-col">
-      {/* Minimalist Quizlet Header */}
+      {/* Minimalist Quizlet Header (full-width flush edges matching Flashcard & Screenshots) */}
       <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#0A092D]/95 backdrop-blur">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="w-full px-4 sm:px-6 h-16 flex items-center justify-between">
           {/* Left: Shared Quizlet-style Mode Pill Dropdown */}
           <StudyModeDropdown
             currentMode="learn"
             onSelectMode={(item) => {
-              if (item.key === 'flashcards' || item.key === 'test' || item.key === 'match' || item.key === 'blast') {
+              if (
+                item.key === 'flashcards' ||
+                item.key === 'test' ||
+                item.key === 'blocks' ||
+                item.key === 'blast' ||
+                item.key === 'match' ||
+                item.key === 'gems'
+              ) {
                 navigate(
                   shareToken
                     ? `/sets/share/${encodeURIComponent(shareToken)}/${item.key}`
@@ -1725,10 +2061,11 @@ export default function AdaptiveLearnPage() {
               <button
                 type="button"
                 onClick={() => setPopoverOpen((p) => !p)}
-                className="p-2.5 rounded-full hover:bg-white dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition"
+                className="w-10 h-10 rounded-full hover:bg-[#EDEFF4] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
                 title="Tùy chọn"
+                aria-label="Tùy chọn"
               >
-                <Settings className="w-5 h-5" />
+                <LearnGearIcon className="w-[23px] h-[23px]" />
               </button>
             )}
 
@@ -1781,7 +2118,7 @@ export default function AdaptiveLearnPage() {
       {/* Main Content (1180px on Round Break; extra pb-[132px] when bottom feedback bar is shown) */}
       <main
         className={`flex-1 w-full mx-auto flex flex-col items-center transition-opacity duration-200 ${
-          roundBreakCards ? 'max-w-[1180px] px-4 sm:px-8 pb-6' : 'max-w-[920px] px-4'
+          roundBreakCards ? 'max-w-[1180px] px-4 sm:px-8 pb-6' : 'max-w-[920px] px-4 pt-[4px]'
         } ${
           !roundBreakCards && feedback && (!feedback.isCorrect || feedback.isCloseEnough)
             ? 'pb-[120px]'
@@ -1825,40 +2162,46 @@ export default function AdaptiveLearnPage() {
             onClose={() => navigate(backUrl)}
           />
         ) : summary ? (
-          /* Quizlet-style Completion Screen (Image 2) */
-          <div className="w-full max-w-2xl min-h-[calc(100vh-140px)] flex flex-col items-center justify-center text-center px-4 py-12 space-y-6">
-            {/* Custom Quizlet Trophy Illustration */}
-            <svg viewBox="0 0 96 96" className="w-24 h-24 select-none">
+          /* Quizlet-style Completion Screen (matched reference layout + confetti + smaller E trophy emblem) */
+          <div className="w-full max-w-3xl min-h-[calc(100vh-140px)] flex flex-col items-center justify-center text-center px-4 py-12">
+            <LearnConfettiCelebration burstKey={summary?.completedAt || summary?.score || 'done'} />
+
+            {/* Custom Trophy Illustration with smaller pink "E" emblem */}
+            <svg viewBox="0 0 112 112" className="w-[116px] h-[116px] select-none mb-12" aria-hidden="true">
               {/* Confetti accents */}
-              <path d="M26 16 L31 11" stroke="#FFCD1F" strokeWidth="3.5" strokeLinecap="round" />
-              <path d="M48 11 L48 5" stroke="#FFCD1F" strokeWidth="3.5" strokeLinecap="round" />
-              <path d="M70 16 L65 11" stroke="#38BDF8" strokeWidth="3.5" strokeLinecap="round" />
-              <path d="M35 20 C37 16, 40 16, 42 19" stroke="#F43F8E" strokeWidth="3" fill="none" strokeLinecap="round" />
-              <path d="M56 19 C58 16, 61 16, 63 20" stroke="#F43F8E" strokeWidth="3" fill="none" strokeLinecap="round" />
+              <path d="M40 16 L43 24" stroke="#FFCD1F" strokeWidth="4.2" strokeLinecap="round" />
+              <path d="M68 15 L65 23" stroke="#FFCD1F" strokeWidth="4.2" strokeLinecap="round" />
+              <path d="M49 32 C48 27, 52 25, 51 20" stroke="#F43F8E" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+              <path d="M67 34 C67 28, 72 28, 73 22" stroke="#F43F8E" strokeWidth="3.8" fill="none" strokeLinecap="round" />
               {/* Cup handles */}
-              <path d="M28 32 H19 C16 32, 16 47, 23 49 L31 50" fill="none" stroke="#FFCD1F" strokeWidth="5" strokeLinecap="round" />
-              <path d="M68 32 H77 C80 32, 80 47, 73 49 L65 50" fill="none" stroke="#FFCD1F" strokeWidth="5" strokeLinecap="round" />
+              <path d="M35 45 H25 C22 45, 22 61, 30 63 L39 64" fill="none" stroke="#FFCD1F" strokeWidth="5.5" strokeLinecap="round" />
+              <path d="M77 45 H87 C90 45, 90 61, 82 63 L73 64" fill="none" stroke="#FFCD1F" strokeWidth="5.5" strokeLinecap="round" />
               {/* Trophy cup body */}
-              <path d="M26 26 H70 L64 56 C62 63, 56 67, 48 67 C40 67, 34 63, 32 56 Z" fill="#FFCD1F" />
-              {/* Pink Q emblem */}
-              <circle cx="48" cy="45" r="10.5" fill="#F43F8E" />
-              <circle cx="48" cy="45" r="5" fill="#FFCD1F" />
-              <path d="M51 48 L56 53" stroke="#F43F8E" strokeWidth="3.2" strokeLinecap="round" />
+              <path d="M33 38 H79 L72.5 70 C70.5 78, 64 82, 56 82 C48 82, 41.5 78, 39.5 70 Z" fill="#FFCD1F" />
+              {/* Smaller crisp pink "E" emblem */}
+              <path
+                d="M61 52.5 H51 V67.5 H61 M51 60 H59"
+                fill="none"
+                stroke="#F43F8E"
+                strokeWidth="3.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
               {/* Stem & Pink Base */}
-              <rect x="44" y="67" width="8" height="11" fill="#F59E0B" />
-              <rect x="33" y="77" width="30" height="8" rx="4" fill="#F43F8E" />
+              <rect x="51.5" y="81" width="9" height="12" fill="#F59E0B" />
+              <rect x="39" y="92" width="34" height="9" rx="4.5" fill="#F43F8E" />
             </svg>
 
-            <div className="space-y-2.5">
-              <h2 className="text-2xl sm:text-[28px] font-extrabold text-[#282E3E] dark:text-white">
-                Tuyệt vời! Bạn đã học xong tất cả thuật ngữ.
+            <div className="space-y-3.5 max-w-2xl">
+              <h2 className="font-hurme text-[28px] sm:text-[34px] font-bold tracking-tight text-[#282E3E] dark:text-white leading-tight">
+                Chúc mừng! Bạn đã học tất cả các thuật ngữ.
               </h2>
-              <p className="text-sm sm:text-[15px] text-[#586380] dark:text-[#A8B1D1]">
-                Hãy thử một vòng nữa để luyện tập thêm những thẻ khó nhé.
+              <p className="font-hurme text-[15px] sm:text-[16px] text-[#586380] dark:text-[#A8B1D1]">
+                Hãy thử một vòng nữa để bạn có thể luyện tập thêm với những câu hỏi khó hơn.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <div className="mt-[44px] flex flex-wrap items-center justify-center gap-4">
               <button
                 type="button"
                 onClick={() =>
@@ -1868,7 +2211,7 @@ export default function AdaptiveLearnPage() {
                       : `/sets/${resolvedSetId}/test${queryToken ? `?token=${encodeURIComponent(queryToken)}` : ''}`
                   )
                 }
-                className="min-w-[180px] px-8 py-3.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-sm font-bold text-[#282E3E] dark:text-white transition"
+                className="min-w-[216px] h-[54px] px-8 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[15px] font-bold text-[#586380] dark:text-white transition cursor-pointer"
               >
                 Làm bài kiểm tra
               </button>
@@ -1877,19 +2220,19 @@ export default function AdaptiveLearnPage() {
                 type="button"
                 disabled={submitting}
                 onClick={loadSession}
-                className="min-w-[180px] px-8 py-3.5 rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-sm font-bold transition shadow-sm"
+                className="min-w-[216px] h-[54px] px-8 rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-[15px] font-bold transition shadow-sm cursor-pointer"
               >
-                Tiếp tục luyện tập
+                Tiếp tục ôn luyện
               </button>
             </div>
 
             <button
               type="button"
               disabled={submitting}
-              onClick={handleRestartLearn}
-              className="pt-1 text-sm font-bold text-[#282E3E] hover:underline dark:text-[#A8B1D1] dark:hover:text-white transition"
+              onClick={() => setSummaryRestartOpen(true)}
+              className="mt-6 text-[15px] font-bold text-[#586380] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:text-white transition cursor-pointer"
             >
-              Khởi động lại
+              Khởi động lại Học
             </button>
           </div>
         ) : roundBreakCards ? (
@@ -2007,8 +2350,90 @@ export default function AdaptiveLearnPage() {
           </div>
         ) : currentQuestion ? (
           <>
-            {/* Mode 1: FLASHCARD_KNOW (Swipe out + smooth 3D rotateX flip) */}
-            {currentQuestion.questionType === 'FLASHCARD_KNOW' && (
+            {/* Mode 1: FLASHCARD_KNOW (Swipe out + smooth 3D rotateX flip, matched Detail border/media/buttons) */}
+            {currentQuestion.questionType === 'FLASHCARD_KNOW' && (() => {
+              const promptIsDef =
+                currentQuestion._effectivePromptIsDef ?? settings.promptSide === 'DEFINITION';
+              const allSetCards = setDetail?.cards || [];
+              const matchedCard = allSetCards.find(
+                (c) => String(c.id) === String(currentQuestion.cardId)
+              );
+              const cardMedia = parseCardMedia(matchedCard || {
+                term: promptIsDef ? currentQuestion.expectedAnswer : currentQuestion.prompt,
+                definition: promptIsDef ? currentQuestion.prompt : currentQuestion.expectedAnswer,
+                imageUrl: currentQuestion.imageUrl,
+              });
+
+              const frontImg = promptIsDef ? cardMedia.defImageUrl : cardMedia.termImageUrl;
+              const backImg = promptIsDef ? cardMedia.termImageUrl : cardMedia.defImageUrl;
+              const frontHasTxt = promptIsDef ? cardMedia.hasDefText : cardMedia.hasTermText;
+              const backHasTxt = promptIsDef ? cardMedia.hasTermText : cardMedia.hasDefText;
+              const frontTxt = promptIsDef
+                ? (cardMedia.hasDefText ? cardMedia.defText : (frontImg ? '' : currentQuestion.prompt))
+                : (cardMedia.hasTermText ? cardMedia.termText : (frontImg ? '' : currentQuestion.prompt));
+              const backTxt = promptIsDef
+                ? (cardMedia.hasTermText ? cardMedia.termText : (backImg ? '' : currentQuestion.expectedAnswer))
+                : (cardMedia.hasDefText ? cardMedia.defText : (backImg ? '' : currentQuestion.expectedAnswer));
+              const frontLang = promptIsDef ? setDetail?.defLang : setDetail?.termLang;
+              const backLang = promptIsDef ? setDetail?.termLang : setDetail?.defLang;
+              const canSpeakFront = settings.soundEnabled && frontHasTxt && !isFormulaFace(frontTxt, frontLang);
+              const canSpeakBack = settings.soundEnabled && backHasTxt && !isFormulaFace(backTxt, backLang);
+
+              const renderLearnFlashcardFace = (text, imageUrl, hasText, altLabel) => {
+                const handleImageClick = (e) => {
+                  e.stopPropagation();
+                  openImageZoom(imageUrl, altLabel, e.currentTarget);
+                };
+
+                if (imageUrl && !hasText) {
+                  return (
+                    <div className="w-full h-full flex items-center justify-center px-6 py-8">
+                      <div className="w-[min(520px,86%)] h-[308px] sm:h-[373px] rounded-[12px] overflow-hidden flex items-center justify-center">
+                        <img
+                          src={imageUrl}
+                          alt={altLabel}
+                          draggable={false}
+                          onClick={handleImageClick}
+                          title="Nhấn để phóng to ảnh"
+                          className="w-full h-full object-cover cursor-zoom-in select-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+                if (imageUrl && hasText) {
+                  return (
+                    <div className="w-full h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-6 px-8 sm:px-[31px] py-8 overflow-y-auto">
+                      <div className="flex items-center justify-center">
+                        <p className="text-2xl sm:text-[32px] font-medium text-[#282E3E] dark:text-white leading-snug break-words text-center whitespace-pre-wrap">
+                          {text}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-center">
+                        <div className="w-[min(438px,100%)] h-[251px] sm:h-[302px] rounded-[12px] overflow-hidden flex items-center justify-center">
+                          <img
+                            src={imageUrl}
+                            alt={altLabel}
+                            draggable={false}
+                            onClick={handleImageClick}
+                            title="Nhấn để phóng to ảnh"
+                            className="w-full h-full object-cover cursor-zoom-in select-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="w-full h-full flex items-center justify-center px-8 sm:px-14 py-10 text-center overflow-y-auto">
+                    <p className="text-2xl sm:text-[32px] font-medium text-[#282E3E] dark:text-white leading-snug break-words max-w-[660px] whitespace-pre-wrap">
+                      {text}
+                    </p>
+                  </div>
+                );
+              };
+
+              return (
               <div className="w-full max-w-[920px] flex flex-col items-center">
                 <div
                   key={`${currentQuestion.cardId}-${slideInKey}`}
@@ -2020,7 +2445,7 @@ export default function AdaptiveLearnPage() {
                   }}
                   aria-label="Lật thẻ flashcard"
                   style={{ perspective: '1200px' }}
-                  className={`w-full h-[calc(100vh-158px)] min-h-[420px] cursor-pointer select-none focus:outline-none ${
+                  className={`w-full h-[calc(100vh-181px)] min-h-[397px] cursor-pointer select-none focus:outline-none ${
                     swipeAnim || 'animate-slide-next'
                   }`}
                 >
@@ -2031,157 +2456,181 @@ export default function AdaptiveLearnPage() {
                       transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   >
-                    {/* FRONT FACE */}
-                    <div className="absolute inset-0 backface-hidden bg-white dark:bg-[#202140] rounded-2xl shadow-[0_8px_36px_rgba(40,46,62,0.12)] border border-[#E6EAF2] dark:border-[#2E3856] flex flex-col items-center justify-center p-8 sm:p-14">
-                      <div className="absolute top-5 right-5 flex items-center gap-1.5">
-                        {settings.soundEnabled && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const lang = settings.promptSide === 'TERM' ? setDetail?.termLang : setDetail?.defLang;
-                              speak(currentQuestion.prompt, lang);
-                            }}
-                            className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
-                            title="Phát âm"
-                          >
-                            <Volume2 className="w-5 h-5" />
-                          </button>
-                        )}
-                        {isAuthenticated && (
-                          <button
-                            type="button"
-                            onClick={handleToggleStar}
-                            className={`p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] transition ${
-                              isCurrentStarred ? 'text-amber-400' : 'text-[#586380] dark:text-[#A8B1D1]'
-                            }`}
-                            title="Gắn sao thẻ khó"
-                          >
-                            <Star className={`w-5 h-5 ${isCurrentStarred ? 'fill-current' : ''}`} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="max-w-2xl text-center space-y-4">
-                        {currentQuestion.imageUrl && (
-                          <img
-                            src={currentQuestion.imageUrl}
-                            alt="Card visual"
-                            className="max-h-44 mx-auto rounded-xl object-contain"
-                          />
-                        )}
-                        <p className="text-2xl sm:text-[28px] font-medium text-[#282E3E] dark:text-white leading-snug break-words">
-                          {currentQuestion.prompt}
-                        </p>
-                      </div>
+                    {/* FRONT FACE (Detail-matched border & ambient shadow, clean without speaker/star buttons) */}
+                    <div className="absolute inset-0 backface-hidden bg-white dark:bg-[#202140] rounded-[20px] shadow-[0_0_22px_rgba(40,46,62,0.075),0_6px_22px_rgba(40,46,62,0.065)] dark:border dark:border-[#2E3856] flex flex-col overflow-hidden">
+                      {renderLearnFlashcardFace(frontTxt, frontImg, frontHasTxt, frontTxt || 'Ảnh mặt trước')}
                     </div>
 
-                    {/* BACK FACE */}
+                    {/* BACK FACE (Detail-matched border & ambient shadow, clean without speaker/star buttons) */}
                     <div
-                      className="absolute inset-0 backface-hidden bg-white dark:bg-[#202140] rounded-2xl shadow-[0_8px_36px_rgba(40,46,62,0.12)] border border-[#E6EAF2] dark:border-[#2E3856] flex flex-col items-center justify-center p-8 sm:p-14"
+                      className="absolute inset-0 backface-hidden bg-white dark:bg-[#202140] rounded-[20px] shadow-[0_0_22px_rgba(40,46,62,0.075),0_6px_22px_rgba(40,46,62,0.065)] dark:border dark:border-[#2E3856] flex flex-col overflow-hidden"
                       style={{ transform: 'rotateX(180deg)' }}
                     >
-                      <div className="absolute top-5 right-5 flex items-center gap-1.5">
-                        {settings.soundEnabled && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const lang = settings.promptSide === 'TERM' ? setDetail?.defLang : setDetail?.termLang;
-                              speak(currentQuestion.expectedAnswer, lang);
-                            }}
-                            className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
-                            title="Phát âm đáp án"
-                          >
-                            <Volume2 className="w-5 h-5" />
-                          </button>
-                        )}
-                        {isAuthenticated && (
-                          <button
-                            type="button"
-                            onClick={handleToggleStar}
-                            className={`p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] transition ${
-                              isCurrentStarred ? 'text-amber-400' : 'text-[#586380] dark:text-[#A8B1D1]'
-                            }`}
-                            title="Gắn sao thẻ khó"
-                          >
-                            <Star className={`w-5 h-5 ${isCurrentStarred ? 'fill-current' : ''}`} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="max-w-2xl text-center space-y-3">
-                        <p className="text-2xl sm:text-[28px] font-medium text-[#282E3E] dark:text-white leading-snug break-words">
-                          {currentQuestion.expectedAnswer}
-                        </p>
-                      </div>
+                      {renderLearnFlashcardFace(backTxt, backImg, backHasTxt, backTxt || 'Ảnh mặt sau')}
                     </div>
                   </div>
                 </div>
 
-                {/* Below-the-fold Pill Buttons: Don't know / Know */}
+                {/* Below-the-fold Pill Buttons: Don't know / Know (Detail basic-sort icon size + Hurme font) */}
                 <div className="mt-5 flex items-center justify-center gap-3.5">
                   <button
                     type="button"
                     onClick={() => handleFlashcardKnow(false)}
-                    className="px-7 py-3.5 rounded-full bg-[#F6F7FB] border-2 border-transparent hover:bg-[#ECEFFF]/60 hover:border-[#7B8CFF] dark:bg-[#202140] dark:hover:bg-[#2E3856] dark:hover:border-[#8E9BFF] inline-flex items-center gap-2.5 text-[15px] font-semibold text-[#586380] dark:text-[#D9DDE8] transition-all duration-150"
+                    className="px-7 py-[12px] rounded-full bg-[#F6F7FB] border-2 border-transparent hover:bg-[#ECEFFF]/60 hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:bg-[#202140] dark:hover:bg-[#2E3856] dark:hover:border-[#94A1FF] inline-flex items-center gap-2.5 font-hurme text-[16px] font-semibold text-[#586380] dark:text-[#D9DDE8] transition-all duration-150 cursor-pointer"
                   >
-                    <X className="w-5 h-5 text-[#D9531E]" strokeWidth={2.4} />
+                    <X className="w-[24px] h-[24px] text-[#D9531E]" strokeWidth={2.5} />
                     <span>Chưa biết</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleFlashcardKnow(true)}
-                    className="px-7 py-3.5 rounded-full bg-[#F6F7FB] border-2 border-transparent hover:bg-[#ECEFFF]/60 hover:border-[#7B8CFF] dark:bg-[#202140] dark:hover:bg-[#2E3856] dark:hover:border-[#8E9BFF] inline-flex items-center gap-2.5 text-[15px] font-semibold text-[#586380] dark:text-[#D9DDE8] transition-all duration-150"
+                    className="px-7 py-[12px] rounded-full bg-[#F6F7FB] border-2 border-transparent hover:bg-[#ECEFFF]/60 hover:border-[#94A1FF] focus:border-[#94A1FF] active:border-[#94A1FF] focus:outline-none dark:bg-[#202140] dark:hover:bg-[#2E3856] dark:hover:border-[#94A1FF] inline-flex items-center gap-2.5 font-hurme text-[16px] font-semibold text-[#586380] dark:text-[#D9DDE8] transition-all duration-150 cursor-pointer"
                   >
-                    <Check className="w-5 h-5 text-[#18AE79]" strokeWidth={2.4} />
+                    <Check className="w-[24px] h-[24px] text-[#18AE79]" strokeWidth={2.6} />
                     <span>Đã biết</span>
                   </button>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Mode 2 & 3: MULTIPLE_CHOICE & WRITTEN inside Quizlet 2px-bordered card */}
-            {currentQuestion.questionType !== 'FLASHCARD_KNOW' && (
+            {currentQuestion.questionType !== 'FLASHCARD_KNOW' && (() => {
+              const promptIsDef =
+                currentQuestion._effectivePromptIsDef ?? settings.promptSide === 'DEFINITION';
+              const allSetCards = setDetail?.cards || [];
+              const matchedCard = allSetCards.find(
+                (c) => String(c.id) === String(currentQuestion.cardId)
+              );
+              const cardMedia = parseCardMedia(matchedCard || {
+                term: promptIsDef ? currentQuestion.expectedAnswer : currentQuestion.prompt,
+                definition: promptIsDef ? currentQuestion.prompt : currentQuestion.expectedAnswer,
+                imageUrl: currentQuestion.imageUrl,
+              });
+              const promptImageUrl = promptIsDef ? cardMedia.defImageUrl : cardMedia.termImageUrl;
+              const promptHasText = promptIsDef ? cardMedia.hasDefText : cardMedia.hasTermText;
+              const promptText = promptIsDef
+                ? (cardMedia.hasDefText ? cardMedia.defText : (promptImageUrl ? '' : currentQuestion.prompt))
+                : (cardMedia.hasTermText ? cardMedia.termText : (promptImageUrl ? '' : currentQuestion.prompt));
+              const promptLang = promptIsDef ? setDetail?.defLang : setDetail?.termLang;
+              const canSpeakPrompt =
+                settings.soundEnabled && promptHasText && !isFormulaFace(promptText, promptLang);
+
+              // Helper to resolve image + text for each MC option from set cards
+              const resolveOptionMedia = (optText) => {
+                const normOpt = normalizeText(optText, true);
+                const optCard = allSetCards.find((c) => {
+                  const m = parseCardMedia(c);
+                  const ansRaw = promptIsDef ? c.term : c.definition;
+                  const ansClean = promptIsDef ? m.termText : m.defText;
+                  return (
+                    normalizeText(ansRaw, true) === normOpt ||
+                    normalizeText(ansClean, true) === normOpt
+                  );
+                });
+                if (!optCard) {
+                  return { text: optText, imageUrl: '', hasText: Boolean((optText || '').trim()) };
+                }
+                const m = parseCardMedia(optCard);
+                const img = promptIsDef ? m.termImageUrl : m.defImageUrl;
+                const hasTxt = promptIsDef ? m.hasTermText : m.hasDefText;
+                const txt = promptIsDef
+                  ? (hasTxt ? m.termText : (img ? '' : optText))
+                  : (hasTxt ? m.defText : (img ? '' : optText));
+                return { text: txt, imageUrl: img, hasText: hasTxt };
+              };
+
+              return (
               <div className="w-full max-w-[920px] min-h-[max(477px,calc(100vh-101px))] flex flex-col">
                 <div
                   className={`w-full bg-white dark:bg-[#202140] rounded-2xl border-2 border-[#E2E6F0] dark:border-[#2E3856] shadow-[0_2px_14px_rgba(40,46,62,0.04)] px-7 sm:px-9 py-6 flex flex-col justify-start transition-all duration-200 ${
-                    currentQuestion.questionType === 'WRITTEN' && showWrittenHint && !feedback
-                      ? 'min-h-[max(454px,calc(100vh-151px))]'
+                    currentQuestion.questionType === 'MULTIPLE_CHOICE' && promptImageUrl
+                      ? 'min-h-[max(630px,calc(100vh-40px))]'
                       : 'min-h-[max(430px,calc(100vh-175px))]'
                   }`}
                 >
-                  {/* Top: Definition/Term label + speaker right next to it + Question text */}
-                  <div className="space-y-4">
-                    <div className="inline-flex items-center gap-2 text-xs font-bold text-[#586380] dark:text-[#A8B1D1]">
-                      <span>
-                        {settings.promptSide === 'DEFINITION' ? 'Định nghĩa' : 'Thuật ngữ'}
-                      </span>
-                      {settings.soundEnabled && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            speak(
-                              currentQuestion.prompt,
-                              settings.promptSide === 'TERM' ? setDetail?.termLang : setDetail?.defLang
-                            )
-                          }
-                          className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
-                          title="Phát âm"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                      )}
+                  {/* Top: Definition/Term label (+1 size -> 13px) + speaker + 3 prompt media layouts */}
+                  {promptImageUrl && !promptHasText ? (
+                    /* Case 3 (Image 3): Prompt is IMAGE ONLY -> tall vertically-centered space + large centered image */
+                    <div className="flex-1 flex flex-col">
+                      <div className="inline-flex items-center gap-2 text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+                        <span>{promptIsDef ? 'Định nghĩa' : 'Thuật ngữ'}</span>
+                      </div>
+                      <div className="flex-1 min-h-[290px] sm:min-h-[330px] w-full flex items-center justify-center py-6">
+                        <div className="w-[min(390px,84%)] h-[240px] sm:h-[275px] rounded-[12px] overflow-hidden flex items-center justify-center">
+                          <img
+                            src={promptImageUrl}
+                            alt="Hình minh họa câu hỏi"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openImageZoom(promptImageUrl, 'Hình minh họa câu hỏi', e.currentTarget);
+                            }}
+                            title="Nhấn để phóng to ảnh"
+                            className="w-full h-full object-cover cursor-zoom-in select-none"
+                          />
+                        </div>
+                      </div>
                     </div>
+                  ) : promptImageUrl && promptHasText ? (
+                    /* Case 1 (Image 1): Prompt has BOTH text + image -> label top-left, tall vertically-centered 2-column row */
+                    <div className="flex-1 flex flex-col">
+                      <div className="inline-flex items-center gap-2 text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+                        <span>{promptIsDef ? 'Định nghĩa' : 'Thuật ngữ'}</span>
+                        {canSpeakPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => speak(promptText, promptLang)}
+                            className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
+                            title="Phát âm"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex-1 min-h-[290px] sm:min-h-[330px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-8 py-4">
+                        <h2 className="flex-1 min-w-0 text-[20px] sm:text-[22px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                          {promptText}
+                        </h2>
+                        <div className="w-full sm:w-[345px] h-[225px] sm:h-[260px] rounded-[12px] overflow-hidden shrink-0">
+                          <img
+                            src={promptImageUrl}
+                            alt={promptText || 'Hình minh họa câu hỏi'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openImageZoom(promptImageUrl, promptText || 'Hình minh họa câu hỏi', e.currentTarget);
+                            }}
+                            title="Nhấn để phóng to ảnh"
+                            className="w-full h-full object-cover cursor-zoom-in select-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Text-only prompt */
+                    <div className="space-y-4">
+                      <div className="inline-flex items-center gap-2 text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+                        <span>{promptIsDef ? 'Định nghĩa' : 'Thuật ngữ'}</span>
+                        {canSpeakPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => speak(promptText, promptLang)}
+                            className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
+                            title="Phát âm"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
 
-                    <h2 className="text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
-                      {currentQuestion.prompt}
-                    </h2>
-                  </div>
+                      <h2 className="pt-[5px] text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                        {promptText}
+                      </h2>
+                    </div>
+                  )}
 
                   {currentQuestion.questionType === 'MULTIPLE_CHOICE' && (
-                    <div className="mt-[121px] flex-1 flex flex-col">
+                    <div className={`${promptImageUrl ? 'mt-auto pt-[48px]' : 'mt-[115px] flex-1'} flex flex-col`}>
                       <div className="space-y-3.5">
                         {/* Status / Prompt header above 4 options */}
                         <div className="flex items-center gap-2.5">
@@ -2198,7 +2647,7 @@ export default function AdaptiveLearnPage() {
                               ? feedback.isCorrect
                                 ? 'Tuyệt vời!'
                                 : 'Đừng lo, bạn vẫn đang học mà!'
-                              : 'Chọn đáp án'}
+                              : 'Chọn đáp án đúng'}
                           </p>
                           {!feedback && currentQuestion._previouslyMissed && (
                             <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4E5] dark:bg-amber-950/50 text-[#B45309] dark:text-amber-300 text-xs font-bold">
@@ -2207,9 +2656,10 @@ export default function AdaptiveLearnPage() {
                           )}
                         </div>
 
-                        {/* 2x2 Compact Option Tiles */}
+                        {/* 2x2 Option Tiles (supports text-only, image-only centered, and text+image) */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                           {(currentQuestion.options || []).map((opt, idx) => {
+                            const optMedia = resolveOptionMedia(opt);
                             const isSelected =
                               feedback &&
                               normalizeText(feedback.userAnswer, settings.smartGrading) ===
@@ -2220,7 +2670,7 @@ export default function AdaptiveLearnPage() {
                                 normalizeText(opt, settings.smartGrading);
 
                             let tileClass =
-                              'border-2 border-[#E2E6F0] dark:border-[#2E3856] bg-white dark:bg-[#131432] hover:bg-[#F6F7FB] hover:border-[#C5CCD9] dark:hover:bg-[#2E3856]/60';
+                              'border-2 border-[#E2E6F0] dark:border-[#2E3856] bg-white dark:bg-[#131432] hover:border-[#939BB4] dark:hover:border-[#939BB4]';
                             if (feedback) {
                               if (isExpected && feedback.isCorrect) {
                                 tileClass =
@@ -2259,17 +2709,59 @@ export default function AdaptiveLearnPage() {
                                 className={`px-4 py-4 rounded-lg text-left transition flex items-center gap-3 ${tileClass}`}
                               >
                                 {feedback && isExpected ? (
-                                  <Check className="w-5 h-5 text-[#18AE79] shrink-0" strokeWidth={2.6} />
+                                  <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      className="w-5 h-5 text-[#18AE79]"
+                                      aria-hidden="true"
+                                    >
+                                      <path
+                                        d="M5 13l4.5 4.5L19 7.5"
+                                        stroke="currentColor"
+                                        strokeWidth="2.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="animate-check-draw-fade"
+                                      />
+                                    </svg>
+                                  </span>
                                 ) : feedback && isSelected && !feedback.isCorrect ? (
-                                  <X className="w-5 h-5 text-[#D9531E] shrink-0" strokeWidth={2.6} />
+                                  <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                                    <X className="w-5 h-5 text-[#D9531E]" strokeWidth={2.6} />
+                                  </span>
                                 ) : (
                                   <span className="w-6 h-6 rounded-full bg-[#F6F7FB] dark:bg-[#202140] text-xs font-bold flex items-center justify-center shrink-0 text-[#586380] dark:text-[#A8B1D1]">
                                     {idx + 1}
                                   </span>
                                 )}
-                                <span className="text-[14.5px] font-normal text-[#282E3E] dark:text-white leading-snug break-words">
-                                  {opt}
-                                </span>
+
+                                {!promptImageUrl && optMedia.imageUrl && !optMedia.hasText ? (
+                                  /* Case 2 (Image 2): Option is IMAGE ONLY (only when prompt has NO image) */
+                                  <div className="flex-1 flex items-center justify-center py-1">
+                                    <img
+                                      src={optMedia.imageUrl}
+                                      alt={`Đáp án ${idx + 1}`}
+                                      className="w-[155px] h-[113px] object-cover select-none"
+                                    />
+                                  </div>
+                                ) : !promptImageUrl && optMedia.imageUrl && optMedia.hasText ? (
+                                  /* Option has BOTH text + image (only when prompt has NO image) */
+                                  <div className="flex-1 flex items-center justify-between gap-3 min-w-0">
+                                    <span className="text-[14.5px] font-normal text-[#282E3E] dark:text-white leading-snug break-words">
+                                      {optMedia.text}
+                                    </span>
+                                    <img
+                                      src={optMedia.imageUrl}
+                                      alt={optMedia.text}
+                                      className="w-[92px] h-[68px] rounded-[8px] object-cover shrink-0 select-none"
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-[14.5px] font-normal text-[#282E3E] dark:text-white leading-snug break-words">
+                                    {optMedia.text || opt}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -2308,7 +2800,7 @@ export default function AdaptiveLearnPage() {
                   )}
 
                   {currentQuestion.questionType === 'WRITTEN' && (
-                    <div className="mt-[169px] flex-1 flex flex-col">
+                    <div className={`${promptImageUrl ? 'mt-8' : 'mt-[165px]'} flex-1 flex flex-col`}>
                       {!feedback ? (
                         <form onSubmit={handleSubmitWritten} className="flex-1 flex flex-col">
                           <div className="space-y-3">
@@ -2329,30 +2821,32 @@ export default function AdaptiveLearnPage() {
                               onChange={(e) => setWrittenInput(e.target.value)}
                               placeholder="Nhập đáp án"
                               autoFocus
-                              className="w-full px-4 py-4 rounded-lg border-2 border-transparent bg-[#F6F7FB] dark:bg-[#131432] focus:bg-white dark:focus:bg-[#131432] focus:border-[#4255FF] outline-none text-[15px] text-[#282E3E] dark:text-white placeholder-[#939BB4] transition"
+                              className="w-full px-4 py-4 rounded-[8px] border-2 border-transparent bg-[#F6F7FB] hover:bg-[#F1F3F9] focus:bg-[#F6F7FB] dark:bg-[#131432] dark:hover:bg-[#1A1C42] dark:focus:bg-[#131432] focus:border-[#94A1FF] outline-none text-[15px] font-semibold text-[#282E3E] dark:text-white placeholder:text-[#939BB4] transition-all"
                             />
                           </div>
 
                           {/* Bottom row: Show hint / Revealed HINT block (left) + Flag + Don't know? + Answer pill (right) */}
-                          <div className="mt-auto pt-6 flex flex-wrap items-end justify-between gap-3">
-                            {!showWrittenHint ? (
-                              <button
-                                type="button"
-                                onClick={() => setShowWrittenHint(true)}
-                                className="px-4 py-2 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[13px] font-semibold text-[#586380] hover:text-[#282E3E] dark:text-[#D9DDE8] transition"
-                              >
-                                Hiện gợi ý
-                              </button>
-                            ) : (
-                              <div className="space-y-2 text-left pb-1">
-                                <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-[#939BB4] dark:text-[#A8B1D1]">
-                                  GỢI Ý
-                                </p>
-                                <p className="text-[15px] font-normal tracking-wide text-[#586380] dark:text-[#D9DDE8]">
-                                  {buildWrittenHint(currentQuestion.expectedAnswer, currentQuestion.hint)}
-                                </p>
-                              </div>
-                            )}
+                          <div className="mt-auto pt-6 mb-[3px] flex flex-wrap items-center justify-between gap-3 min-h-[64px]">
+                            <div className="min-h-[40px] flex items-center">
+                              {!showWrittenHint ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowWrittenHint(true)}
+                                  className="px-5 py-2.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-sm font-bold text-[#586380] hover:text-[#282E3E] dark:text-[#D9DDE8] transition cursor-pointer"
+                                >
+                                  Hiển thị gợi ý
+                                </button>
+                              ) : (
+                                <div className="space-y-0.5 text-left leading-tight">
+                                  <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-[#939BB4] dark:text-[#A8B1D1]">
+                                    GỢI Ý
+                                  </p>
+                                  <p className="text-[14.5px] font-normal tracking-wide text-[#586380] dark:text-[#D9DDE8]">
+                                    {buildWrittenHint(currentQuestion.expectedAnswer, currentQuestion.hint)}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
 
                             <div className="flex items-center gap-5">
                               <span
@@ -2424,7 +2918,7 @@ export default function AdaptiveLearnPage() {
                           <div className="space-y-3">
                             <div className="flex items-center justify-between gap-2">
                               <p
-                                className={`text-sm font-bold ${
+                                className={`text-[15px] font-bold ${
                                   feedback.isSkipped
                                     ? 'text-[#586380] dark:text-[#A8B1D1]'
                                     : 'text-[#B45309] dark:text-amber-400'
@@ -2432,13 +2926,13 @@ export default function AdaptiveLearnPage() {
                               >
                                 {feedback.isSkipped
                                   ? 'Thử lại câu này sau nhé!'
-                                  : 'Đừng lo, bạn vẫn đang học mà!'}
+                                  : 'Chưa đúng, hãy cố gắng nhé!'}
                               </p>
                               {!feedback.isSkipped && (
                                 <button
                                   type="button"
                                   onClick={handleOverrideWrittenCorrect}
-                                  className="text-xs font-bold text-[#4255FF] dark:text-[#8E9BFF] hover:underline"
+                                  className="text-[13px] font-bold text-[#4255FF] dark:text-[#8E9BFF] hover:underline cursor-pointer"
                                 >
                                   Tôi đã trả lời đúng
                                 </button>
@@ -2473,22 +2967,27 @@ export default function AdaptiveLearnPage() {
 
                           <div className="space-y-3 animate-written-correct-reveal">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-sm font-bold text-[#0B6E4F] dark:text-[#18C57B]">
+                              <p className="text-[15px] font-bold text-[#0B6E4F] dark:text-[#18C57B]">
                                 Đáp án đúng
                               </p>
                               {!feedback.isSkipped && (
-                                <span className="text-xs font-semibold text-[#586380] dark:text-[#A8B1D1]">
-                                  Chấm điểm:{' '}
+                                <span className="text-[13px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                                  Đã áp dụng chấm điểm{' '}
                                   {settings.gradingMode === 'strict'
                                     ? 'Chặt chẽ'
                                     : settings.gradingMode === 'relaxed'
-                                    ? 'Linh hoạt'
-                                    : 'Trung bình'}
+                                    ? 'Nới lỏng'
+                                    : 'Vừa phải'}
                                 </span>
                               )}
                             </div>
                             <button
                               type="button"
+                              disabled={
+                                Boolean(settings.retypeCorrectAnswer) &&
+                                !feedback.isSkipped &&
+                                normalizeStrictStyle(retypeInput) !== normalizeStrictStyle(feedback.expectedAnswer)
+                              }
                               onClick={() =>
                                 advanceOrFinish(
                                   feedback.nextAnswers,
@@ -2506,6 +3005,36 @@ export default function AdaptiveLearnPage() {
                                 {feedback.expectedAnswer}
                               </span>
                             </button>
+
+                            {Boolean(settings.retypeCorrectAnswer) && !feedback.isSkipped && (
+                              <div className="pt-2 space-y-1.5">
+                                <label className="block text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1]">
+                                  Nhập lại câu trả lời đúng để tiếp tục
+                                </label>
+                                <input
+                                  type="text"
+                                  value={retypeInput}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setRetypeInput(val);
+                                    if (normalizeStrictStyle(val) === normalizeStrictStyle(feedback.expectedAnswer)) {
+                                      setRetypeInput('');
+                                      advanceOrFinish(
+                                        feedback.nextAnswers,
+                                        null,
+                                        feedback.nextStreak,
+                                        feedback.isCorrect,
+                                        feedback.nextKnown,
+                                        feedback.nextQueueLength
+                                      );
+                                    }
+                                  }}
+                                  placeholder={feedback.expectedAnswer}
+                                  autoFocus
+                                  className="w-full px-4 py-3.5 rounded-[8px] border-2 border-transparent bg-[#F6F7FB] focus:bg-[#F6F7FB] dark:bg-[#131432] focus:border-[#94A1FF] outline-none text-[15px] font-semibold text-[#282E3E] dark:text-white placeholder:text-[#939BB4] transition-all"
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}
@@ -2522,13 +3051,20 @@ export default function AdaptiveLearnPage() {
                     <div className="h-10 bg-gradient-to-t from-white to-transparent dark:from-[#0A092D]" />
                     <div className="bg-white dark:bg-[#0A092D] pb-4 pt-1 pointer-events-auto">
                       <div className="max-w-[920px] w-full mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
-                        <span className="text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
+                        <span className="text-[15px] font-bold text-[#586380] dark:text-[#A8B1D1]">
                           {feedback.isCloseEnough
                             ? 'Nhấn phím bất kỳ để tiếp tục'
                             : 'Chọn đáp án đúng hoặc nhấn phím bất kỳ để tiếp tục'}
                         </span>
                         <button
                           type="button"
+                          disabled={
+                            currentQuestion.questionType === 'WRITTEN' &&
+                            !feedback.isCorrect &&
+                            !feedback.isSkipped &&
+                            Boolean(settings.retypeCorrectAnswer) &&
+                            normalizeStrictStyle(retypeInput) !== normalizeStrictStyle(feedback.expectedAnswer)
+                          }
                           onClick={() =>
                             advanceOrFinish(
                               feedback.nextAnswers,
@@ -2539,7 +3075,7 @@ export default function AdaptiveLearnPage() {
                               feedback.nextQueueLength
                             )
                           }
-                          className="px-7 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-sm font-bold transition shadow-sm"
+                          className="px-7 py-2.5 rounded-full bg-[#4255FF] hover:bg-[#3445E0] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold transition shadow-sm"
                         >
                           Tiếp tục
                         </button>
@@ -2548,7 +3084,8 @@ export default function AdaptiveLearnPage() {
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
           </>
         ) : null}
       </main>
@@ -2569,45 +3106,41 @@ export default function AdaptiveLearnPage() {
 
       {/* First-time / Reset Goal Selection Modal */}
       {goalModalOpen && !loading && !error && (
-        <div className="fixed inset-0 z-50 bg-[#0A092D]/35 backdrop-blur-sm flex items-start justify-center pt-16 sm:pt-24 px-4 pb-6">
-          <div className="w-full max-w-[774px] bg-white dark:bg-[#202140] rounded-2xl shadow-2xl border border-[#EDEFF4] dark:border-[#2E3856] px-[33px] sm:px-[44px] pt-[44px] sm:pt-[48px] pb-[32px] sm:pb-[36px] animate-modal-drop-in">
+        <div
+          style={{ backgroundColor: 'rgba(28, 32, 52, 0.56)' }}
+          className="fixed inset-0 z-50 backdrop-blur-[3px] flex items-start justify-center pt-[49px] sm:pt-[81px] px-4 pb-6"
+        >
+          <div className="w-full max-w-[774px] bg-white dark:bg-[#202140] rounded-2xl shadow-2xl border border-[#EDEFF4] dark:border-[#2E3856] px-[17px] sm:px-[28px] pt-[44px] sm:pt-[48px] pb-[32px] sm:pb-[36px] animate-modal-drop-in">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[13px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                <p className="text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                   {setDetail?.title || 'Bộ thẻ học'}
                 </p>
-                <h2 className="text-[25px] sm:text-[28px] font-extrabold tracking-tight text-[#282E3E] dark:text-white mt-1.5">
+                <h2 className="font-hurme text-[26px] sm:text-[30px] font-bold tracking-tight text-[#282E3E] dark:text-white mt-1.5">
                   Chọn mục tiêu cho phiên học này
                 </h2>
               </div>
 
-              {/* Quizlet-style Learn segmented circular icon */}
-              <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0" fill="none">
+              {/* Quizlet-style Learn segmented circular icon (matched reference) */}
+              <svg viewBox="0 0 56 56" className="w-[58px] h-[58px] shrink-0" fill="none" aria-hidden="true">
+                {/* Main solid royal-blue arc (counter-clockwise from ~11:15 to ~4:45) */}
                 <path
-                  d="M24 6.5 A17.5 17.5 0 0 1 38.6 14.3"
+                  d="M22.2 12.0 A17 17 0 1 0 39.2 40.8"
                   stroke="#4255FF"
                   strokeWidth="4.4"
                   strokeLinecap="round"
                 />
+                {/* Prominent end dots on the blue arc */}
+                <circle cx="22.2" cy="12.0" r="3.5" fill="#4255FF" />
+                <circle cx="39.2" cy="40.8" r="3.5" fill="#4255FF" />
+                {/* 4 short rounded cyan dashed segments along the right arc */}
                 <path
-                  d="M41.3 22 A17.5 17.5 0 0 1 35.8 36.8"
-                  stroke="#5B6CFF"
-                  strokeWidth="4.4"
+                  d="M29.4 11.1 A17 17 0 0 1 43.9 33.8"
+                  stroke="#5EE0FA"
+                  strokeWidth="4.2"
                   strokeLinecap="round"
+                  strokeDasharray="2.5 5.4"
                 />
-                <path
-                  d="M28.5 40.9 A17.5 17.5 0 0 1 11.2 35.8"
-                  stroke="#3B82F6"
-                  strokeWidth="4.4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M7.1 28.4 A17.5 17.5 0 0 1 11.2 12.2"
-                  stroke="#60A5FA"
-                  strokeWidth="4.4"
-                  strokeLinecap="round"
-                />
-                <circle cx="17.2" cy="7.9" r="2.3" fill="#4255FF" />
               </svg>
             </div>
 
@@ -2615,67 +3148,110 @@ export default function AdaptiveLearnPage() {
               <button
                 type="button"
                 onClick={() => setSelectedGoal('cram')}
-                className={`group px-4 sm:px-5 py-[15px] rounded-xl border-2 text-left flex items-center justify-between gap-3 transition ${
+                className={`group px-4 sm:px-5 py-[12.5px] rounded-[8px] border-2 text-left flex items-center justify-between gap-3 transition cursor-pointer ${
                   selectedGoal === 'cram'
-                    ? 'border-[#4255FF] bg-white dark:bg-[#272A54]'
+                    ? 'border-[#4255FF] bg-[#F5F7FF] dark:bg-[#272A54]'
                     : 'border-[#D9DDE8] dark:border-[#2E3856] hover:border-[#939BB4] bg-white dark:bg-[#1B1D3B]'
                 }`}
               >
                 <span
-                  className={`text-[13.5px] font-semibold transition-colors ${
+                  className={`text-[14px] transition-colors ${
                     selectedGoal === 'cram'
-                      ? 'text-[#282E3E] dark:text-white'
-                      : 'text-[#586380] group-hover:text-[#282E3E] dark:text-[#A8B1D1] dark:group-hover:text-white'
+                      ? 'font-bold text-[#282E3E] dark:text-white'
+                      : 'font-semibold text-[#586380] group-hover:text-[#282E3E] dark:text-[#A8B1D1] dark:group-hover:text-white'
                   }`}
                 >
                   Ôn gấp cho bài kiểm tra
                 </span>
-                {/* Fast Stopwatch with speed lines */}
-                <svg viewBox="0 0 36 36" className="w-7 h-7 shrink-0" fill="none">
-                  <path d="M4 14 H10 M2 18.5 H8.5 M5 23 H10" stroke="#EC4899" strokeWidth="2.2" strokeLinecap="round" />
-                  <path d="M19.5 7 H24.5 M22 7 V10" stroke="#4255FF" strokeWidth="2.2" strokeLinecap="round" />
-                  <path d="M29.2 11.5 L31 9.8" stroke="#4255FF" strokeWidth="2.2" strokeLinecap="round" />
-                  <circle cx="22" cy="19.5" r="9.2" fill="#EEF0FF" stroke="#4255FF" strokeWidth="2.2" />
-                  <path d="M22 14.5 V19.5 L25.6 21.6" stroke="#4255FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                {/* Fast Stopwatch with 3 pink speed lines matched reference */}
+                <svg viewBox="0 0 36 36" className="w-[34px] h-[34px] shrink-0 translate-x-[10px]" fill="none" aria-hidden="true">
+                  {/* 3 clean horizontal pink speed lines */}
+                  <path d="M8.5 14.2 H13.2" stroke="#F43F8E" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M4.2 18.2 H12.2" stroke="#F43F8E" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M7.5 22.2 H13.0" stroke="#F43F8E" strokeWidth="2" strokeLinecap="round" />
+                  {/* Stopwatch top crown + side pusher */}
+                  <path d="M20.2 7.2 H24.2 M22.2 7.2 V9.8" stroke="#4255FF" strokeWidth="1.9" strokeLinecap="round" />
+                  <path d="M28.6 11.4 L30.1 9.9" stroke="#4255FF" strokeWidth="1.9" strokeLinecap="round" />
+                  {/* Open-left clock circle + clean hands */}
+                  <path
+                    d="M16.8 12.2 A8.4 8.4 0 1 1 16.4 24.4"
+                    stroke="#4255FF"
+                    strokeWidth="2.0"
+                    strokeLinecap="round"
+                  />
+                  <path d="M22.2 14.0 V18.6 L25.6 20.4" stroke="#4255FF" strokeWidth="2.0" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
 
               <button
                 type="button"
                 onClick={() => setSelectedGoal('memorize')}
-                className={`group px-4 sm:px-5 py-[15px] rounded-xl border-2 text-left flex items-center justify-between gap-3 transition ${
+                className={`group px-4 sm:px-5 py-[12.5px] rounded-[8px] border-2 text-left flex items-center justify-between gap-3 transition cursor-pointer ${
                   selectedGoal === 'memorize'
-                    ? 'border-[#4255FF] bg-white dark:bg-[#272A54]'
+                    ? 'border-[#4255FF] bg-[#F5F7FF] dark:bg-[#272A54]'
                     : 'border-[#D9DDE8] dark:border-[#2E3856] hover:border-[#939BB4] bg-white dark:bg-[#1B1D3B]'
                 }`}
               >
                 <span
-                  className={`text-[13.5px] font-semibold transition-colors ${
+                  className={`text-[14px] transition-colors ${
                     selectedGoal === 'memorize'
-                      ? 'text-[#282E3E] dark:text-white'
-                      : 'text-[#586380] group-hover:text-[#282E3E] dark:text-[#A8B1D1] dark:group-hover:text-white'
+                      ? 'font-bold text-[#282E3E] dark:text-white'
+                      : 'font-semibold text-[#586380] group-hover:text-[#282E3E] dark:text-[#A8B1D1] dark:group-hover:text-white'
                   }`}
                 >
                   Ghi nhớ tất cả
                 </span>
-                {/* Pink Brain with recall arrow */}
-                <svg viewBox="0 0 36 36" className="w-7 h-7 shrink-0" fill="none">
+                {/* Side-profile pink Brain + brainstem + curved recall arrow matched reference */}
+                <svg viewBox="0 0 36 36" className="w-[34px] h-[34px] shrink-0 translate-x-[10px]" fill="none" aria-hidden="true">
+                  {/* Brainstem at bottom-right */}
                   <path
-                    d="M14 27 C10.8 27 8.5 24.7 8.5 21.8 C8.5 20.3 9.1 19 10 18 C9.4 15.6 10.9 13.1 13.4 12.5 C14.4 10.6 16.5 9.8 18.2 10.8 C19.9 9.8 22 10.6 23 12.5 C25.5 13.1 27 15.6 26.4 18 C27.3 19 27.9 20.3 27.9 21.8 C27.9 24.7 25.6 27 22.4 27 C20.8 27 19.3 26.3 18.2 25.2 C17.1 26.3 15.6 27 14 27 Z"
-                    fill="#F9A8D4"
-                    fillOpacity="0.45"
-                    stroke="#EC4899"
-                    strokeWidth="2"
+                    d="M21.2 24.4 L23.5 30.2 C23.8 31.0 25.0 31.1 25.6 30.4 L26.6 29.2 C26.9 28.8 26.8 28.2 26.5 27.6 L24.6 23.8 Z"
+                    fill="#DF65FA"
+                  />
+                  {/* Main side-profile brain silhouette */}
+                  <path
+                    d="M9.6 24.8 C6.4 24.6 4.4 22.2 4.6 19.2 C4.7 17.5 5.6 16.0 7.0 15.1 C7.5 12.6 9.8 10.9 12.5 11.2 C13.7 10.0 15.7 9.7 17.3 10.5 C19.2 10.2 21.1 11.1 22.0 12.6 C24.6 12.5 27.0 13.7 28.0 16.1 C29.4 17.3 29.7 19.6 28.5 21.4 C27.4 23.1 25.6 23.8 23.6 23.9 C22.5 24.9 20.6 25.3 19.0 24.8 C17.6 25.7 15.5 25.7 14.1 24.9 C12.6 25.5 11.0 25.4 9.6 24.8 Z"
+                    fill="#F8B0FC"
+                  />
+                  {/* 3 characteristic purple-pink folds inside brain */}
+                  <path
+                    d="M8.6 19.2 C9.2 16.3 11.3 15.0 13.2 15.8 C14.5 16.4 15.6 14.6 17.6 15.2"
+                    stroke="#DF65FA"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <path d="M18.2 11.2 V25" stroke="#EC4899" strokeWidth="1.6" strokeLinecap="round" />
-                  <path d="M13 16.5 C14.5 16.5 15.3 17.5 15.3 18.8 M23.4 16.5 C21.9 16.5 21.1 17.5 21.1 18.8" stroke="#EC4899" strokeWidth="1.6" strokeLinecap="round" />
-                  <path d="M29.5 7 L25.5 11 M25.5 7.5 V11 H29" stroke="#F43F8E" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                  <path
+                    d="M15.2 20.8 C16.6 20.2 18.0 20.9 18.6 22.3"
+                    stroke="#DF65FA"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M21.8 16.8 C22.9 18.2 24.5 18.2 25.7 17.0"
+                    stroke="#DF65FA"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                  />
+                  {/* Thick rounded pink curved arrow pointing down into brain */}
+                  <path
+                    d="M31.2 6.0 C26.6 6.2 24.2 8.4 23.2 12.2"
+                    stroke="#FA3285"
+                    strokeWidth="2.7"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M20.6 9.8 L22.9 12.7 L26.5 11.2"
+                    stroke="#FA3285"
+                    strokeWidth="2.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
                 </svg>
               </button>
             </div>
 
-            <div className="mt-[68px] mb-[-15px] sm:mr-[-16px] flex justify-end">
+            <div className="mt-[71px] mb-[-18px] sm:mr-[-16px] flex justify-end">
               <button
                 type="button"
                 onClick={handleConfirmGoal}
@@ -2719,6 +3295,86 @@ export default function AdaptiveLearnPage() {
         setTitle={setDetail?.title || ''}
         cards={setDetail?.cards || []}
       />
+
+      {/* Summary Restart Learn Confirmation Modal */}
+      {summaryRestartOpen && (
+        <div
+          style={{ backgroundColor: 'rgba(40, 46, 62, 0.56)' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 quizlet-popup-backdrop"
+        >
+          <div className="-mt-[175px] bg-white dark:bg-[#202140] rounded-2xl max-w-[767px] w-full shadow-[0_20px_60px_rgba(15,23,42,0.28)] relative overflow-hidden quizlet-popup-drop-in">
+            <button
+              type="button"
+              onClick={() => setSummaryRestartOpen(false)}
+              className="absolute top-6 right-6 w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+              aria-label="Đóng"
+            >
+              <X className="w-5 h-5" strokeWidth={2.2} />
+            </button>
+
+            <div className="px-8 pt-[34px] pb-[26px]">
+              <h3 className="font-hurme text-[28px] sm:text-[30px] font-bold tracking-tight text-[#282E3E] dark:text-white pr-12">
+                Khởi động lại Học?
+              </h3>
+
+              <p className="mt-4 text-[15.5px] leading-[1.65] text-[#282E3E]/90 dark:text-[#A8B1D1]">
+                Chế độ Học căn cứ vào hành vi học tập trước đây của bạn để xác định nội dung nào là thách thức nhất đối với bạn, qua đó giúp các phiên học đúng trọng tâm hơn. Khởi động lại chế độ Học sẽ thiết lập lại mục tiêu học tập cũng như tiến độ của bạn. Điều đó có nghĩa là bạn sẽ thấy tất cả các thuật ngữ như trước, khởi động lại từ đầu.
+              </p>
+            </div>
+
+            <div className="pl-8 pr-5 py-[17.5px] border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-end gap-3.5">
+              <button
+                type="button"
+                onClick={() => setSummaryRestartOpen(false)}
+                className="px-6 py-[8.5px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14.5px] font-bold text-[#586380] dark:text-[#D9DDE8] transition cursor-pointer"
+              >
+                Không, tiếp tục
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSummaryRestartOpen(false);
+                  handleRestartLearn();
+                }}
+                className="px-7 py-[8.5px] rounded-full bg-[#B90024] hover:bg-[#9E001E] text-white text-[14.5px] font-bold transition shadow-sm cursor-pointer"
+              >
+                Có, khởi động lại chế độ Học
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Smooth Zoom-from-Thumbnail Landscape Image Lightbox (matched Detail page) */}
+      {zoomPreview.open &&
+        zoomPreview.src &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={closeImageZoom}
+            className={`fixed inset-0 z-[95] bg-[#1A1D28]/65 flex items-center justify-center p-6 cursor-zoom-out transition-opacity duration-200 ${
+              zoomPreview.expanded ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div
+              onClick={closeImageZoom}
+              style={{
+                transform: zoomPreview.expanded
+                  ? 'translate3d(0, 0, 0) scale(1)'
+                  : zoomPreview.fromTransform,
+                transition: 'transform 260ms cubic-bezier(0.2, 0.85, 0.25, 1)',
+              }}
+              className="w-[min(1020px,86vw)] aspect-[16/10] max-h-[80vh] rounded-[12px] overflow-hidden bg-white shadow-[0_24px_64px_rgba(15,23,42,0.45)] will-change-transform"
+            >
+              <img
+                src={zoomPreview.src}
+                alt={zoomPreview.alt}
+                className="w-full h-full object-cover select-none"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -60,6 +60,12 @@ export function createLiveStompClient({
               // Ignore malformed frame
             }
           });
+
+          // Bind this STOMP sessionId to the REST-joined participant so abrupt tab close triggers disconnect cleanup
+          client.publish({
+            destination: `/app/room/${pinCode}/join`,
+            body: JSON.stringify({ participantId }),
+          });
         }
       }
       onConnect?.();

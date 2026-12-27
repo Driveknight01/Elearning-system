@@ -2,14 +2,16 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  Copy,
-  List,
-  Pencil,
-  Shuffle,
   Star,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  QuizletFlashcardsIcon,
+  QuizletMultipleChoiceIcon,
+  QuizletShuffleIcon,
+  QuizletWrittenIcon,
+} from './LearnOptionsPopover';
 
 function ToggleSwitch({ checked, onChange }) {
   return (
@@ -18,13 +20,15 @@ function ToggleSwitch({ checked, onChange }) {
       role="switch"
       aria-checked={checked}
       onClick={onChange}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-        checked ? 'bg-[#4255FF]' : 'bg-[#939BB4]/60 dark:bg-[#2E3856]'
+      className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+        checked ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
       }`}
     >
       <span
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+          checked
+            ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+            : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
         }`}
       />
     </button>
@@ -67,6 +71,8 @@ export default function LearnOptionsModal({
         showImagesQuestions: initialSettings.showImagesQuestions ?? true,
         showImagesChoices: initialSettings.showImagesChoices ?? false,
         gradingMode: initialSettings.gradingMode || (initialSettings.smartGrading ? 'moderate' : 'strict'),
+        retypeCorrectAnswer: initialSettings.retypeCorrectAnswer ?? false,
+        acceptSingleAnswer: initialSettings.acceptSingleAnswer ?? false,
         ...initialSettings,
       });
     }
@@ -80,6 +86,8 @@ export default function LearnOptionsModal({
     showImagesQuestions: initialSettings.showImagesQuestions ?? true,
     showImagesChoices: initialSettings.showImagesChoices ?? false,
     gradingMode: initialSettings.gradingMode || (initialSettings.smartGrading ? 'moderate' : 'strict'),
+    retypeCorrectAnswer: initialSettings.retypeCorrectAnswer ?? false,
+    acceptSingleAnswer: initialSettings.acceptSingleAnswer ?? false,
     ...initialSettings,
   });
 
@@ -122,18 +130,18 @@ export default function LearnOptionsModal({
   const gradingChoices = [
     {
       key: 'relaxed',
-      title: 'Linh hoạt',
-      desc: 'Ý nghĩa chung của câu trả lời được chấp nhận là đúng. Từ đồng nghĩa, diễn đạt lại và lỗi gõ nhẹ cũng được chấp nhận.',
+      title: 'Nới lỏng',
+      desc: 'Chấp nhận đáp án với đại ý đúng. Từ đồng nghĩa, cách diễn đạt lại và lỗi chính tả cũng được chấp nhận.',
     },
     {
       key: 'moderate',
-      title: 'Trung bình',
-      desc: 'Yêu cầu khớp chính xác, nhưng chấp nhận lỗi chính tả nhẹ (ví dụ: dấu câu, thiếu chữ cái).',
+      title: 'Vừa phải',
+      desc: 'Câu trả lời phải khớp, nhưng chấp nhận lỗi chính tả (ví dụ: sai dấu, thiếu chữ cái).',
     },
     {
       key: 'strict',
       title: 'Chặt chẽ',
-      desc: 'Yêu cầu khớp chính xác tuyệt đối. Chỉ chấp nhận khác biệt rất nhỏ (viết hoa, dấu câu hoặc nội dung trong ngoặc).',
+      desc: 'Yêu cầu câu trả lời hoàn toàn trùng khớp. Chỉ chấp nhận lỗi nhỏ về kiểu cách (viết hoa, chấm câu hoặc chữ trong ngoặc đơn).',
     },
   ];
 
@@ -158,30 +166,33 @@ export default function LearnOptionsModal({
   return (
     <>
       {!hideOptionsForRestart && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div
+          style={{ backgroundColor: 'rgba(40, 46, 62, 0.56)' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 quizlet-popup-backdrop"
+        >
           <div
-            className={`bg-white dark:bg-[#202140] rounded-2xl max-w-[580px] w-full max-h-[74vh] flex flex-col shadow-[0_20px_60px_rgba(15,23,42,0.25)] overflow-hidden transition-all duration-200 ease-in animate-modal-drop-in ${
+            className={`bg-white dark:bg-[#202140] rounded-2xl max-w-[620px] w-full max-h-[calc(78vh-12px)] flex flex-col shadow-[0_20px_60px_rgba(15,23,42,0.28)] overflow-hidden transition-all duration-200 ease-in quizlet-popup-drop-in ${
               optionsExiting ? '-translate-y-10 opacity-0' : 'translate-y-0 opacity-100'
             }`}
           >
         {/* Scrollable Body */}
-        <div className="px-7 pt-5 pb-5 space-y-3.5 overflow-y-auto flex-1">
-          <h2 className="text-[24px] font-extrabold text-[#282E3E] dark:text-white pb-0.5">
+        <div className="px-[25px] pt-6 pb-8 space-y-3.5 overflow-y-auto quizlet-modal-scroll flex-1">
+          <h2 className="font-hurme text-[30px] font-bold tracking-tight text-[#282E3E] dark:text-white pt-[5px] pb-1">
             Tùy chọn
           </h2>
 
-          {/* Top 3 Pill Buttons: larger, gray text, thicker hover border */}
-          <div className="grid grid-cols-3 gap-3.5 pb-1">
+          {/* Top 3 Pill Buttons matching compact popover border/color + +2px height */}
+          <div className="grid grid-cols-3 gap-3 pb-1">
             <button
               type="button"
               onClick={() => setDraft((p) => ({ ...p, shuffle: !p.shuffle }))}
-              className={`h-14 px-4 rounded-full border-2 text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-all duration-150 ${
+              className={`h-[56px] px-3.5 rounded-full border-[2px] font-hurme text-[15.5px] font-bold inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer ${
                 draft.shuffle
-                  ? 'border-[#4255FF] bg-white text-[#4255FF] hover:bg-[#ECEFFF]/50 dark:bg-[#2E3856] dark:text-[#8E9BFF]'
-                  : 'border-transparent bg-[#F6F7FB] text-[#586380] hover:bg-[#ECEFFF]/60 hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
+                  ? 'border-[#7B8CFF] bg-[#F2F4FF] text-[#4255FF] hover:bg-[#E7EBFF] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                  : 'border-transparent bg-[#F6F7FB] text-[#586380] hover:bg-[#EDEFF4] hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
               }`}
             >
-              <Shuffle className="w-[18px] h-[18px] shrink-0" />
+              <QuizletShuffleIcon className="w-[21px] h-[21px] shrink-0" />
               <span>Trộn thẻ</span>
             </button>
 
@@ -189,27 +200,27 @@ export default function LearnOptionsModal({
               type="button"
               disabled={!hasStarredCards}
               onClick={() => setDraft((p) => ({ ...p, studyStarred: !p.studyStarred }))}
-              className={`h-14 px-4 rounded-full border-2 text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-all duration-150 disabled:opacity-45 disabled:cursor-not-allowed ${
+              className={`h-[56px] px-3.5 rounded-full border-[2px] font-hurme text-[15px] font-bold inline-flex items-center justify-center gap-1.5 transition-all duration-150 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                 draft.studyStarred
-                  ? 'border-[#4255FF] bg-white text-[#4255FF] hover:bg-[#ECEFFF]/50 dark:bg-[#2E3856] dark:text-[#8E9BFF]'
-                  : 'border-transparent bg-[#F6F7FB] text-[#586380] enabled:hover:bg-[#ECEFFF]/60 enabled:hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
+                  ? 'border-[#7B8CFF] bg-[#F2F4FF] text-[#4255FF] hover:bg-[#E7EBFF] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                  : 'border-transparent bg-[#F6F7FB] text-[#586380] enabled:hover:bg-[#EDEFF4] enabled:hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
               }`}
             >
-              <Star className={`w-[18px] h-[18px] shrink-0 ${draft.studyStarred ? 'fill-current' : ''}`} />
-              <span className="leading-tight text-left">Thẻ gắn sao</span>
+              <Star className={`w-[20px] h-[20px] shrink-0 ${draft.studyStarred ? 'fill-current' : ''}`} strokeWidth={2} />
+              <span className="leading-tight text-center">Học thuật ngữ có gắn sao</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDraft((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
-              className={`h-14 px-4 rounded-full border-2 text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-all duration-150 ${
+              className={`h-[56px] px-3.5 rounded-full border-[2px] font-hurme text-[15px] font-bold inline-flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer ${
                 draft.soundEnabled
-                  ? 'border-[#4255FF] bg-white text-[#4255FF] hover:bg-[#ECEFFF]/50 dark:bg-[#2E3856] dark:text-[#8E9BFF]'
-                  : 'border-transparent bg-[#F6F7FB] text-[#586380] hover:bg-[#ECEFFF]/60 hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
+                  ? 'border-[#7B8CFF] bg-[#F2F4FF] text-[#4255FF] hover:bg-[#E7EBFF] dark:bg-[#2E3856] dark:text-[#8E9BFF]'
+                  : 'border-transparent bg-[#F6F7FB] text-[#586380] hover:bg-[#EDEFF4] hover:border-[#7B8CFF] dark:bg-[#131432] dark:text-[#A8B1D1]'
               }`}
             >
-              <Volume2 className="w-[18px] h-[18px] shrink-0" />
-              <span className="leading-tight text-left">Âm thanh</span>
+              <Volume2 className="w-[20px] h-[20px] shrink-0 self-center" strokeWidth={2.1} />
+              <span className="leading-[1.2] text-center">Hiệu ứng<br />âm thanh</span>
             </button>
           </div>
 
@@ -218,29 +229,30 @@ export default function LearnOptionsModal({
             <button
               type="button"
               onClick={() => toggleAccordion('questionTypes')}
-              className="w-full px-6 py-6 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[25px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
               <span>Loại câu hỏi</span>
               <ChevronDown
-                className={`w-4 h-4 text-[#586380] transition-transform duration-200 ${
+                className={`w-[22px] h-[22px] text-[#586380] transition-transform duration-200 ${
                   expanded.questionTypes ? 'rotate-180' : ''
                 }`}
+                strokeWidth={2.6}
               />
             </button>
             {expanded.questionTypes && (
               <div className="px-6 pb-7 pt-3 space-y-7">
                 {[
-                  { key: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm', icon: List },
-                  { key: 'WRITTEN', label: 'Tự luận', icon: Pencil },
-                  { key: 'FLASHCARD_KNOW', label: 'Thẻ ghi nhớ', icon: Copy },
+                  { key: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm', icon: QuizletMultipleChoiceIcon },
+                  { key: 'WRITTEN', label: 'Tự luận', icon: QuizletWrittenIcon },
+                  { key: 'FLASHCARD_KNOW', label: 'Thẻ ghi nhớ', icon: QuizletFlashcardsIcon },
                 ].map(({ key, label, icon: Icon }) => (
                   <div
                     key={key}
                     onClick={() => toggleDraftType(key)}
                     className="flex items-center justify-between cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
-                      <Icon className="w-4 h-4" />
+                    <div className="flex items-center gap-3 text-[15px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                      <Icon className="w-[20px] h-[20px] shrink-0" />
                       <span>{label}</span>
                     </div>
                     <div onClick={(e) => e.stopPropagation()}>
@@ -260,13 +272,14 @@ export default function LearnOptionsModal({
             <button
               type="button"
               onClick={() => toggleAccordion('answerWith')}
-              className="w-full px-6 py-6 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[25px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
               <span>Trả lời bằng</span>
               <ChevronDown
-                className={`w-4 h-4 text-[#586380] transition-transform duration-200 ${
+                className={`w-[22px] h-[22px] text-[#586380] transition-transform duration-200 ${
                   expanded.answerWith ? 'rotate-180' : ''
                 }`}
+                strokeWidth={2.6}
               />
             </button>
             {expanded.answerWith && (
@@ -275,7 +288,7 @@ export default function LearnOptionsModal({
                   onClick={() => toggleAnswerWith('term')}
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                  <span className="text-[15px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                     Thuật ngữ
                   </span>
                   <div onClick={(e) => e.stopPropagation()}>
@@ -290,7 +303,7 @@ export default function LearnOptionsModal({
                   onClick={() => toggleAnswerWith('def')}
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                  <span className="text-[15px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                     Định nghĩa
                   </span>
                   <div onClick={(e) => e.stopPropagation()}>
@@ -309,13 +322,14 @@ export default function LearnOptionsModal({
             <button
               type="button"
               onClick={() => toggleAccordion('images')}
-              className="w-full px-6 py-6 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[25px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
               <span>Hiển thị hình ảnh với</span>
               <ChevronDown
-                className={`w-4 h-4 text-[#586380] transition-transform duration-200 ${
+                className={`w-[22px] h-[22px] text-[#586380] transition-transform duration-200 ${
                   expanded.images ? 'rotate-180' : ''
                 }`}
+                strokeWidth={2.6}
               />
             </button>
             {expanded.images && (
@@ -326,7 +340,7 @@ export default function LearnOptionsModal({
                   }
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                  <span className="text-[15px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                     Câu hỏi
                   </span>
                   <div onClick={(e) => e.stopPropagation()}>
@@ -345,7 +359,7 @@ export default function LearnOptionsModal({
                   }
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
+                  <span className="text-[15px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                     Lựa chọn đáp án
                   </span>
                   <div onClick={(e) => e.stopPropagation()}>
@@ -361,22 +375,23 @@ export default function LearnOptionsModal({
             )}
           </div>
 
-          {/* Accordion 4: Grading options (Image 4: Relaxed / Moderate / Strict radios) */}
+          {/* Accordion 4: Grading options (Tùy chọn sửa sai - matches reference images 2 & 3) */}
           <div className="rounded-xl bg-[#F6F7FB] dark:bg-[#131432] overflow-hidden">
             <button
               type="button"
               onClick={() => toggleAccordion('grading')}
-              className="w-full px-6 py-6 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[25px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
-              <span>Tùy chọn chấm điểm</span>
+              <span>Tùy chọn sửa sai</span>
               <ChevronDown
-                className={`w-4 h-4 text-[#586380] transition-transform duration-200 ${
+                className={`w-[22px] h-[22px] text-[#586380] transition-transform duration-200 ${
                   expanded.grading ? 'rotate-180' : ''
                 }`}
+                strokeWidth={2.6}
               />
             </button>
             {expanded.grading && (
-              <div className="px-6 pb-7 pt-3 space-y-7">
+              <div className="px-6 pb-7 pt-3 space-y-6">
                 {gradingChoices.map((opt) => {
                   const selected = draft.gradingMode === opt.key;
                   return (
@@ -390,13 +405,13 @@ export default function LearnOptionsModal({
                           smartGrading: opt.key !== 'strict',
                         }))
                       }
-                      className="w-full flex items-start justify-between gap-4 text-left"
+                      className="w-full flex items-start justify-between gap-4 text-left cursor-pointer"
                     >
                       <div className="space-y-1">
-                        <p className="text-[14px] font-bold text-[#282E3E] dark:text-white">
+                        <p className="text-[15px] font-bold text-[#586380] dark:text-[#CBD5E1]">
                           {opt.title}
                         </p>
-                        <p className="text-[12.5px] leading-relaxed text-[#586380] dark:text-[#A8B1D1]">
+                        <p className="font-hurme text-[13.5px] leading-relaxed text-[#586380] dark:text-[#A8B1D1]">
                           {opt.desc}
                         </p>
                       </div>
@@ -414,13 +429,69 @@ export default function LearnOptionsModal({
                     </button>
                   );
                 })}
+
+                <div className="border-t border-[#E6E9F2] dark:border-[#2E3856] pt-6 space-y-6">
+                  <div
+                    onClick={() => {
+                      if (!draft.enabledTypes.includes('WRITTEN')) return;
+                      setDraft((p) => ({ ...p, retypeCorrectAnswer: !p.retypeCorrectAnswer }));
+                    }}
+                    className={`flex items-start justify-between gap-4 ${
+                      draft.enabledTypes.includes('WRITTEN')
+                        ? 'cursor-pointer'
+                        : 'opacity-45 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <p className="text-[15px] font-bold text-[#586380] dark:text-[#CBD5E1]">
+                        Nhập lại câu trả lời đúng
+                      </p>
+                      <p className="font-hurme text-[13.5px] leading-relaxed text-[#586380] dark:text-[#A8B1D1]">
+                        Nếu bạn trả lời sai một câu hỏi tự luận, bạn sẽ nhìn thấy câu trả lời đúng và được yêu cầu nhập câu trả lời đó vào trước khi chuyển sang câu hỏi tiếp theo. Tính năng này chỉ khả dụng khi bật câu hỏi tự luận.
+                      </p>
+                    </div>
+                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                      <ToggleSwitch
+                        checked={Boolean(draft.retypeCorrectAnswer && draft.enabledTypes.includes('WRITTEN'))}
+                        onChange={() => {
+                          if (!draft.enabledTypes.includes('WRITTEN')) return;
+                          setDraft((p) => ({ ...p, retypeCorrectAnswer: !p.retypeCorrectAnswer }));
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() =>
+                      setDraft((p) => ({ ...p, acceptSingleAnswer: !p.acceptSingleAnswer }))
+                    }
+                    className="flex items-start justify-between gap-4 cursor-pointer"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-[15px] font-bold text-[#586380] dark:text-[#CBD5E1]">
+                        Chỉ cần 1 đáp án
+                      </p>
+                      <p className="font-hurme text-[13.5px] leading-relaxed text-[#586380] dark:text-[#A8B1D1]">
+                        Đánh dấu câu trả lời là chính xác khi cung cấp ít nhất một đáp án đúng. Câu trả lời phải được phân tách bằng dấu gạch chéo ( / ), dấu phẩy ( , ) hoặc dấu chấm phẩy ( ; ).
+                      </p>
+                    </div>
+                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                      <ToggleSwitch
+                        checked={Boolean(draft.acceptSingleAnswer)}
+                        onChange={() =>
+                          setDraft((p) => ({ ...p, acceptSingleAnswer: !p.acceptSingleAnswer }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
           {/* Text to speech (Image 5) */}
-          <div className="rounded-xl bg-[#F6F7FB] dark:bg-[#131432] px-6 py-6 flex items-center justify-between">
-            <span className="text-[14px] font-bold text-[#282E3E] dark:text-white">
+          <div className="rounded-xl bg-[#F6F7FB] dark:bg-[#131432] px-6 py-[25px] flex items-center justify-between">
+            <span className="text-[15px] font-bold text-[#282E3E] dark:text-white">
               Tự động đọc văn bản
             </span>
             <ToggleSwitch
@@ -437,7 +508,7 @@ export default function LearnOptionsModal({
                 onClose();
                 onStartQuickMode('WRITE');
               }}
-              className="w-full px-6 py-4.5 py-5 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[21px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
               <span>Chế độ Viết</span>
               <span className="text-[#4255FF] dark:text-[#8E9BFF] inline-flex items-center gap-1 font-bold">
@@ -451,7 +522,7 @@ export default function LearnOptionsModal({
                 onClose();
                 onStartQuickMode('SPELL');
               }}
-              className="w-full px-6 py-5 flex items-center justify-between text-[14px] font-bold text-[#282E3E] dark:text-white hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition"
+              className="w-full px-6 py-[21px] flex items-center justify-between text-[15px] font-bold text-[#282E3E] dark:text-white cursor-pointer"
             >
               <span>Chế độ Chính tả</span>
               <span className="text-[#4255FF] dark:text-[#8E9BFF] inline-flex items-center gap-1 font-bold">
@@ -461,30 +532,30 @@ export default function LearnOptionsModal({
           </div>
 
           {/* Privacy Policy card (Image 5) */}
-          <div className="rounded-xl bg-[#F6F7FB] dark:bg-[#131432] px-6 py-6 hover:bg-[#EDEFF4]/60 dark:hover:bg-[#2E3856]/40 transition cursor-pointer">
-            <span className="text-[14px] font-bold text-[#4255FF] dark:text-[#8E9BFF]">
+          <div className="rounded-xl bg-[#F6F7FB] dark:bg-[#131432] px-6 py-[25px] cursor-pointer">
+            <span className="text-[15px] font-bold text-[#4255FF] dark:text-[#8E9BFF]">
               Chính sách bảo mật
             </span>
           </div>
         </div>
 
-        {/* Soft fade above footer + Sticky Footer */}
-        <div className="relative bg-white dark:bg-[#202140]">
-          <div className="h-5 -mt-5 bg-gradient-to-t from-white to-transparent dark:from-[#202140] pointer-events-none" />
-          <div className="px-7 py-3.5 flex items-center justify-between gap-3">
+        {/* Soft fade + clearer divider above Sticky Footer (vertically centered buttons) */}
+        <div className="relative bg-white dark:bg-[#202140] border-t border-[#E6E9F2] dark:border-[#2E3856] shadow-[0_-8px_20px_rgba(255,255,255,0.92)] dark:shadow-[0_-8px_20px_rgba(32,33,64,0.92)]">
+          <div className="h-9 -mt-9 bg-gradient-to-t from-white via-white/85 to-transparent dark:from-[#202140] dark:via-[#202140]/85 pointer-events-none" />
+          <div className="px-[25px] py-[22px] flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={handleTriggerRestart}
-              className="text-[14px] font-bold text-rose-600 dark:text-rose-400 hover:underline"
+              className="ml-[5px] font-hurme text-[15px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
             >
-              Khởi động lại
+              Khởi động lại Học
             </button>
 
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14px] font-bold text-[#282E3E] dark:text-[#A8B1D1] transition"
+                className="px-[21.5px] py-[11.5px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] font-hurme text-[15px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
               >
                 Hủy
               </button>
@@ -495,9 +566,9 @@ export default function LearnOptionsModal({
                   onSave(draft);
                   onClose();
                 }}
-                className={`px-6 py-2.5 rounded-full text-[14px] font-bold transition ${
+                className={`px-[25.5px] py-[11.5px] rounded-full font-hurme text-[15px] font-bold transition ${
                   isDirty
-                    ? 'bg-[#4255FF] hover:bg-[#3445E0] text-white'
+                    ? 'bg-[#4255FF] hover:bg-[#3445E0] text-white cursor-pointer'
                     : 'bg-[#F6F7FB] dark:bg-[#131432] text-[#939BB4] cursor-not-allowed'
                 }`}
               >
@@ -510,40 +581,43 @@ export default function LearnOptionsModal({
     </div>
       )}
 
-      {/* Restart Learn Confirmation Modal (higher position, wider 660px, reverses back to Options on Cancel) */}
+      {/* Restart Learn Confirmation Modal (matched reference screenshot) */}
       {showRestartConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-start justify-center pt-16 sm:pt-24 p-4">
+        <div
+          style={{ backgroundColor: 'rgba(40, 46, 62, 0.56)' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 quizlet-popup-backdrop"
+        >
           <div
-            className={`bg-white dark:bg-[#202140] rounded-2xl max-w-[660px] w-full p-7 sm:p-8 shadow-[0_20px_60px_rgba(15,23,42,0.28)] relative transition-all duration-200 ease-in ${
-              restartExiting ? '-translate-y-8 opacity-0' : 'animate-modal-drop-in'
+            className={`-mt-[175px] bg-white dark:bg-[#202140] rounded-2xl max-w-[767px] w-full shadow-[0_20px_60px_rgba(15,23,42,0.28)] relative overflow-hidden transition-all duration-200 ease-in quizlet-popup-drop-in ${
+              restartExiting ? '-translate-y-8 opacity-0' : 'translate-y-0 opacity-100'
             }`}
           >
             <button
               type="button"
               onClick={handleCancelRestart}
-              className="absolute top-5 right-5 w-9 h-9 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#586380] dark:text-[#A8B1D1] transition"
+              className="absolute top-6 right-6 w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] flex items-center justify-center text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
               aria-label="Đóng"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" strokeWidth={2.2} />
             </button>
 
-            <h3 className="text-[24px] sm:text-[26px] font-extrabold text-[#282E3E] dark:text-white pr-8">
-              Khởi động lại chế độ Học?
-            </h3>
+            <div className="px-8 pt-[34px] pb-[26px]">
+              <h3 className="font-hurme text-[28px] sm:text-[30px] font-bold tracking-tight text-[#282E3E] dark:text-white pr-12">
+                Khởi động lại Học?
+              </h3>
 
-            <p className="mt-3.5 text-[15px] leading-[1.6] text-[#282E3E]/85 dark:text-[#A8B1D1]">
-              Chế độ Học sử dụng dữ liệu học tập của bạn để nhận diện các thẻ bạn hay nhầm lẫn nhất.
-              Khởi động lại sẽ đặt lại mục tiêu và toàn bộ tiến độ hiện tại, nghĩa là bạn sẽ học lại
-              tất cả các thuật ngữ từ đầu.
-            </p>
+              <p className="mt-4 text-[15.5px] leading-[1.65] text-[#282E3E]/90 dark:text-[#A8B1D1]">
+                Chế độ Học căn cứ vào hành vi học tập trước đây của bạn để xác định nội dung nào là thách thức nhất đối với bạn, qua đó giúp các phiên học đúng trọng tâm hơn. Khởi động lại chế độ Học sẽ thiết lập lại mục tiêu học tập cũng như tiến độ của bạn. Điều đó có nghĩa là bạn sẽ thấy tất cả các thuật ngữ như trước, khởi động lại từ đầu.
+              </p>
+            </div>
 
-            <div className="mt-8 flex items-center justify-end gap-3">
+            <div className="pl-8 pr-5 py-[17.5px] border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-end gap-3.5">
               <button
                 type="button"
                 onClick={handleCancelRestart}
-                className="px-5 py-2.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14px] font-bold text-[#282E3E] dark:text-[#D9DDE8] transition"
+                className="px-6 py-[8.5px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14.5px] font-bold text-[#586380] dark:text-[#D9DDE8] transition cursor-pointer"
               >
-                Không, học tiếp
+                Không, tiếp tục
               </button>
               <button
                 type="button"
@@ -553,9 +627,9 @@ export default function LearnOptionsModal({
                   onClose();
                   onRestartLearn();
                 }}
-                className="px-6 py-2.5 rounded-full bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[14px] font-bold transition shadow-sm"
+                className="px-7 py-[8.5px] rounded-full bg-[#B90024] hover:bg-[#9E001E] text-white text-[14.5px] font-bold transition shadow-sm cursor-pointer"
               >
-                Có, khởi động lại
+                Có, khởi động lại chế độ Học
               </button>
             </div>
           </div>

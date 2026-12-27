@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Check,
@@ -23,6 +24,7 @@ import {
   useStudyFriends,
 } from '../components/study/StudyFriendsOverlay';
 import { recordCardStudyExposure } from '../utils/cardStatsStorage';
+import { isFormulaFace, parseCardMedia } from '../utils/cardMediaHelper';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { extractApiErrorMessage } from '../utils/userHelpers';
 import {
@@ -30,6 +32,21 @@ import {
   playTestSubmitSound,
   unlockAudio,
 } from '../utils/soundEffects';
+
+function TestGearIcon({ className = 'w-[22px] h-[22px]' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.1" fill="currentColor" />
+    </svg>
+  );
+}
 
 function formatTimer(seconds) {
   const mins = Math.floor(seconds / 60);
@@ -209,21 +226,17 @@ function ToggleSwitch({ checked, onChange, disabled = false }) {
       disabled={disabled}
       aria-checked={checked}
       onClick={disabled ? undefined : onChange}
-      className={`relative inline-flex items-center h-[18px] w-[38px] shrink-0 rounded-full transition-colors duration-200 ${
-        disabled
-          ? 'cursor-not-allowed bg-[#D9DDE8] dark:bg-[#2E3856]/60'
-          : checked
-          ? 'cursor-pointer bg-[#B4BFFF] dark:bg-[#4255FF]/45'
-          : 'cursor-pointer bg-[#939BB4]/75 dark:bg-[#4B5578]'
+      className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 focus:outline-none ${
+        disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+      } ${
+        checked ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
       }`}
     >
       <span
-        className={`pointer-events-none inline-block h-[22px] w-[22px] rounded-full transition-all duration-200 ${
+        className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
           checked
-            ? 'translate-x-[17px] bg-[#4255FF] shadow-[0_1px_4px_rgba(66,85,255,0.45)]'
-            : disabled
-            ? 'translate-x-[-1px] bg-white border border-[#E2E6F0] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-            : 'translate-x-[-1px] bg-white border border-[#D9DDE8] shadow-[0_1px_3px_rgba(15,23,42,0.2)]'
+            ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+            : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
         }`}
       />
     </button>
@@ -273,6 +286,63 @@ export default function TestPage() {
   const [gradingOptionsOpen, setGradingOptionsOpen] = useState(false);
   const [skipWarningOpen, setSkipWarningOpen] = useState(false);
   const [answerMenuOpen, setAnswerMenuOpen] = useState(false);
+  const [zoomPreview, setZoomPreview] = useState({
+    open: false,
+    expanded: false,
+    src: '',
+    alt: '',
+    fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+  });
+  const zoomCloseTimerRef = useRef(null);
+
+  const closeImageZoom = useCallback(() => {
+    setZoomPreview((prev) => (prev.open ? { ...prev, expanded: false } : prev));
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    zoomCloseTimerRef.current = setTimeout(() => {
+      setZoomPreview({
+        open: false,
+        expanded: false,
+        src: '',
+        alt: '',
+        fromTransform: 'translate3d(0, 0, 0) scale(0.25)',
+      });
+    }, 220);
+  }, []);
+
+  const openImageZoom = (src, alt, imgEl) => {
+    if (!src) return;
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+    let fromTransform = 'translate3d(0, 0, 0) scale(0.25)';
+    if (imgEl && typeof window !== 'undefined') {
+      const rect = imgEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const targetWidth = Math.min(920, vw * 0.82);
+      const dx = rect.left + rect.width / 2 - vw / 2;
+      const dy = rect.top + rect.height / 2 - vh / 2;
+      const scale = Math.max(0.14, Math.min(0.55, rect.width / targetWidth));
+      fromTransform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${scale.toFixed(3)})`;
+    }
+    setZoomPreview({ open: true, expanded: false, src, alt: alt || '', fromTransform });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setZoomPreview((prev) => (prev.open ? { ...prev, expanded: true } : prev));
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!zoomPreview.open) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeImageZoom();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [zoomPreview.open, closeImageZoom]);
+
+  useEffect(() => () => {
+    if (zoomCloseTimerRef.current) clearTimeout(zoomCloseTimerRef.current);
+  }, []);
   const answerMenuRef = useRef(null);
 
   // Active Test Configuration & Draft in Modal
@@ -408,13 +478,11 @@ export default function TestPage() {
       const targetType = assignedTypes[idx] || 'MULTIPLE_CHOICE';
       const rawCard = cardMap.get(q.cardId);
 
-      // Determine prompt side for this question:
-      // - answerWith === 'TERM' -> Fill Terms (Images 2 & 3): Definition fixed on right (`DEFINITION`), Term chips in bank
-      // - answerWith === 'DEFINITION' or 'BOTH' -> Fill Definitions (Image 1): Term fixed on right (`TERM`), Definition chips in bank
-      const shouldFlip =
+      // Determine prompt side for this question (auto-flip reversed image card in WRITTEN so text is always expectedAnswer)
+      let shouldFlip =
         targetType !== 'MATCHING' && activeCfg.answerWith === 'BOTH' && rawCard && idx % 2 === 1;
 
-      const displayPromptSide =
+      let displayPromptSide =
         targetType === 'MATCHING'
           ? activeCfg.answerWith === 'TERM'
             ? 'DEFINITION'
@@ -424,6 +492,18 @@ export default function TestPage() {
           : activeCfg.answerWith === 'DEFINITION'
           ? 'TERM'
           : 'DEFINITION';
+
+      if (targetType === 'WRITTEN' && rawCard) {
+        const pm = parseCardMedia(rawCard);
+        const pIsDef = displayPromptSide === 'DEFINITION';
+        const primaryImg = pIsDef ? pm.defImageUrl : pm.termImageUrl;
+        const otherImg = pIsDef ? pm.termImageUrl : pm.defImageUrl;
+        const primaryHasTxt = pIsDef ? pm.hasDefText : pm.hasTermText;
+        if (!primaryImg && otherImg && primaryHasTxt) {
+          displayPromptSide = pIsDef ? 'TERM' : 'DEFINITION';
+          shouldFlip = !shouldFlip;
+        }
+      }
 
       const promptText =
         targetType === 'MATCHING' && rawCard
@@ -442,11 +522,18 @@ export default function TestPage() {
           : rawCard.term
         : q.expectedAnswer || '';
 
-      const expectedAns = rawCard
+      const rawExpected = rawCard
         ? displayPromptSide === 'DEFINITION'
           ? rawCard.term
           : rawCard.definition
         : q.expectedAnswer || '';
+
+      const expectedAns = (() => {
+        if (targetType !== 'WRITTEN' || !rawCard) return rawExpected;
+        const m = parseCardMedia(rawCard);
+        const txt = displayPromptSide === 'DEFINITION' ? m.termText : m.defText;
+        return txt || rawExpected;
+      })();
 
       // Build options if MULTIPLE_CHOICE
       let options = q.options || [];
@@ -463,24 +550,59 @@ export default function TestPage() {
         options = shuffleCopy([expectedAns, ...distractors]);
       }
 
-      // Build presentedAnswer if TRUE_FALSE
+      // Build presentedAnswer if TRUE_FALSE (never pair two image-only sides together)
       let presentedAnswer = q.presentedAnswer;
-      if (targetType === 'TRUE_FALSE' && (shouldFlip || !presentedAnswer)) {
-        const showTrue = idx % 2 === 0 || (allSetCards || []).length < 2;
-        if (showTrue) {
-          presentedAnswer = expectedAns;
-        } else {
-          const other = shuffleCopy(allSetCards || []).find(
-            (c) =>
-              c.id !== q.cardId &&
-              normalizeBasic(displayPromptSide === 'DEFINITION' ? c.term : c.definition) !==
-                normalizeBasic(expectedAns)
-          );
-          presentedAnswer = other
-            ? displayPromptSide === 'DEFINITION'
-              ? other.term
-              : other.definition
-            : expectedAns;
+      let presentedCardId = q.cardId;
+      if (targetType === 'TRUE_FALSE') {
+        const promptMedia = rawCard ? parseCardMedia(rawCard) : null;
+        const leftOnlyImg = Boolean(
+          promptMedia &&
+            (displayPromptSide === 'DEFINITION'
+              ? promptMedia.defImageUrl && !promptMedia.hasDefText
+              : promptMedia.termImageUrl && !promptMedia.hasTermText)
+        );
+
+        const isCardRightImageOnly = (c) => {
+          const m = parseCardMedia(c);
+          return displayPromptSide === 'DEFINITION'
+            ? Boolean(m.termImageUrl && !m.hasTermText)
+            : Boolean(m.defImageUrl && !m.hasDefText);
+        };
+
+        const isCardRightValid = (c) => {
+          const val = displayPromptSide === 'DEFINITION' ? c.term : c.definition;
+          if (!val || normalizeBasic(val) === normalizeBasic(expectedAns)) return false;
+          if (leftOnlyImg && isCardRightImageOnly(c)) return false;
+          return true;
+        };
+
+        const backendCardMatch = (allSetCards || []).find((c) => {
+          const val = displayPromptSide === 'DEFINITION' ? c.term : c.definition;
+          return presentedAnswer && normalizeBasic(val) === normalizeBasic(presentedAnswer);
+        });
+
+        const backendViolatesImagePair =
+          leftOnlyImg && backendCardMatch && isCardRightImageOnly(backendCardMatch);
+
+        if (shouldFlip || !presentedAnswer || backendViolatesImagePair) {
+          const showTrue = idx % 2 === 0 || (allSetCards || []).length < 2;
+          if (showTrue) {
+            presentedAnswer = expectedAns;
+            presentedCardId = q.cardId;
+          } else {
+            const other = shuffleCopy(allSetCards || []).find(
+              (c) => c.id !== q.cardId && isCardRightValid(c)
+            );
+            if (other) {
+              presentedAnswer = displayPromptSide === 'DEFINITION' ? other.term : other.definition;
+              presentedCardId = other.id;
+            } else {
+              presentedAnswer = expectedAns;
+              presentedCardId = q.cardId;
+            }
+          }
+        } else if (backendCardMatch) {
+          presentedCardId = backendCardMatch.id;
         }
       }
 
@@ -495,6 +617,7 @@ export default function TestPage() {
         _flippedSide: Boolean(shouldFlip),
         options,
         presentedAnswer,
+        _presentedCardId: presentedCardId,
       };
     });
 
@@ -813,6 +936,24 @@ export default function TestPage() {
                 shareToken: queryToken || (shareToken ? setDetail?.shareToken : undefined),
                 answers: answersPayload,
               })
+              .then((res) => {
+                if (!friends.isFriendsMode && isAuthenticated && resolvedSetId) {
+                  flashcardApi
+                    .saveResumeState(
+                      resolvedSetId,
+                      {
+                        studyMode: 'TEST',
+                        resumeStateJson: {
+                          lastTestScorePercent: Math.round(Number(localResult.scorePercent || 0)),
+                          lastTestCompletedAt: new Date().toISOString(),
+                        },
+                      },
+                      queryToken || (shareToken ? setDetail?.shareToken : undefined)
+                    )
+                    .catch(() => {});
+                }
+                return res;
+              })
               .catch(() => {});
           })()
         : Promise.resolve();
@@ -914,7 +1055,14 @@ export default function TestPage() {
           <StudyModeDropdown
             currentMode="test"
             onSelectMode={(item) => {
-              if (item.key === 'flashcards' || item.key === 'learn' || item.key === 'match' || item.key === 'blast') {
+              if (
+                item.key === 'flashcards' ||
+                item.key === 'learn' ||
+                item.key === 'blocks' ||
+                item.key === 'blast' ||
+                item.key === 'match' ||
+                item.key === 'gems'
+              ) {
                 navigate(buildModeUrl(item.key));
               }
             }}
@@ -964,7 +1112,7 @@ export default function TestPage() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  className="hidden sm:inline-flex items-center h-[38px] px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                 >
                   In bài kiểm tra
                 </button>
@@ -974,7 +1122,7 @@ export default function TestPage() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  className="hidden sm:inline-flex items-center h-[38px] px-4 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[13px] font-bold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                 >
                   In bài kiểm tra
                 </button>
@@ -997,7 +1145,7 @@ export default function TestPage() {
                     className="p-2 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                     title="Tùy chọn"
                   >
-                    <Settings className="w-5 h-5" />
+                    <TestGearIcon className="w-[22px] h-[22px]" />
                   </button>
                 )}
               </>
@@ -1032,15 +1180,25 @@ export default function TestPage() {
           INTERACTIVE WEB TEST BODY (Hidden during Print)
          ===================================================================== */}
       <div className="relative flex-1 flex print:hidden">
-        {/* Floating Left Question List Button when collapsed (Active Test & Results) */}
+        {/* Floating Left Question List Button when collapsed (Active Test & Results, matched reference) */}
         {!loading && !error && (questions.length > 0 || result) && !questionListOpen && (
           <button
             type="button"
             onClick={() => setQuestionListOpen(true)}
-            className="hidden lg:flex fixed left-6 top-24 z-20 w-10 h-10 rounded-full bg-white dark:bg-[#202140] border border-[#E2E6F0] dark:border-[#2E3856] shadow-xs items-center justify-center text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4]/60 transition cursor-pointer"
+            className="hidden lg:flex fixed left-6 top-24 z-20 w-11 h-11 rounded-full bg-white dark:bg-[#202140] border border-[#D9DDE8] dark:border-[#2E3856] shadow-xs items-center justify-center text-[#939BB4] dark:text-[#A8B1D1] hover:bg-[#EDEFF4]/60 transition cursor-pointer"
             title="Hiện danh sách câu hỏi"
           >
-            <List className="w-4 h-4" />
+            <svg viewBox="0 0 24 24" fill="none" className="w-[22px] h-[22px]" aria-hidden="true">
+              <circle cx="5" cy="7" r="1.5" fill="currentColor" />
+              <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+              <circle cx="5" cy="17" r="1.5" fill="currentColor" />
+              <path
+                d="M9.5 7H19.5M9.5 12H19.5M9.5 17H19.5"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         )}
 
@@ -1792,80 +1950,281 @@ export default function TestPage() {
                   const currentVal = responses[q.questionIndex] || '';
                   const isSkipped = Boolean(skippedIndices[q.questionIndex]);
 
+                  const allSetCards = setDetail?.cards || [];
+                  const promptIsDef = q.displayPromptSide === 'DEFINITION';
+                  const matchedCard = allSetCards.find(
+                    (c) => String(c.id) === String(q.cardId)
+                  );
+                  const cardMedia = parseCardMedia(
+                    matchedCard || {
+                      term: promptIsDef ? q.expectedAnswer : q.prompt,
+                      definition: promptIsDef ? q.prompt : q.expectedAnswer,
+                      imageUrl: q.imageUrl,
+                    }
+                  );
+                  const rawPromptImageUrl = promptIsDef
+                    ? cardMedia.defImageUrl
+                    : cardMedia.termImageUrl;
+                  const promptHasText = promptIsDef
+                    ? cardMedia.hasDefText
+                    : cardMedia.hasTermText;
+                  const promptImageUrl =
+                    q.uiQuestionType === 'WRITTEN' && promptHasText ? '' : rawPromptImageUrl;
+                  const promptText = promptIsDef
+                    ? cardMedia.hasDefText
+                      ? cardMedia.defText
+                      : promptImageUrl
+                      ? ''
+                      : q.prompt
+                    : cardMedia.hasTermText
+                    ? cardMedia.termText
+                    : promptImageUrl
+                    ? ''
+                    : q.prompt;
+                  const canSpeakPrompt =
+                    promptHasText && !isFormulaFace(promptText, lang);
+
+                  const resolveOptionMedia = (optRaw) => {
+                    const normOpt = (optRaw || '').trim().toLowerCase();
+                    const optCard = allSetCards.find((c) => {
+                      const m = parseCardMedia(c);
+                      const ansRaw = promptIsDef ? c.term : c.definition;
+                      const ansClean = promptIsDef ? m.termText : m.defText;
+                      return (
+                        (ansRaw || '').trim().toLowerCase() === normOpt ||
+                        (ansClean || '').trim().toLowerCase() === normOpt
+                      );
+                    });
+                    if (!optCard) {
+                      return {
+                        text: optRaw,
+                        imageUrl: '',
+                        hasText: Boolean((optRaw || '').trim()),
+                      };
+                    }
+                    const m = parseCardMedia(optCard);
+                    const img = promptIsDef ? m.termImageUrl : m.defImageUrl;
+                    const hasTxt = promptIsDef ? m.hasTermText : m.hasDefText;
+                    const txt = promptIsDef
+                      ? hasTxt
+                        ? m.termText
+                        : img
+                        ? ''
+                        : optRaw
+                      : hasTxt
+                      ? m.defText
+                      : img
+                      ? ''
+                      : optRaw;
+                    return { text: txt, imageUrl: img, hasText: hasTxt };
+                  };
+
                   return (
                     <div
                       key={q.questionIndex}
                       id={`test-q-${q.questionIndex}`}
                       className={`w-full bg-white dark:bg-[#202140] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_4px_24px_0_rgba(40,46,62,0.08)] px-[22px] sm:px-[34px] pt-8 ${
-                        q.uiQuestionType === 'WRITTEN' ? 'pb-[34px]' : 'pb-[41px]'
+                        q.uiQuestionType === 'MULTIPLE_CHOICE'
+                          ? 'pb-0'
+                          : q.uiQuestionType === 'TRUE_FALSE'
+                          ? 'pb-[31px]'
+                          : q.uiQuestionType === 'WRITTEN'
+                          ? 'pb-[34px]'
+                          : 'pb-[41px]'
                       } flex flex-col justify-between min-h-[463px]`}
                     >
                       {/* Top Header & Prompt: 2-Column Split with Tall Center Divider (+20px: min-h-[235px]) for TRUE_FALSE */}
-                      {q.uiQuestionType === 'TRUE_FALSE' ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 min-h-[235px]">
-                          <div className="sm:pr-7 sm:border-r-2 sm:border-[#EDEFF4] dark:sm:border-[#2E3856] flex flex-col">
+                      {q.uiQuestionType === 'TRUE_FALSE' ? (() => {
+                        const oppCard = allSetCards.find(
+                          (c) => String(c.id) === String(q._presentedCardId)
+                        );
+                        const oppMedia = oppCard
+                          ? (() => {
+                              const m = parseCardMedia(oppCard);
+                              const img = promptIsDef ? m.termImageUrl : m.defImageUrl;
+                              const hasTxt = promptIsDef ? m.hasTermText : m.hasDefText;
+                              const txt = promptIsDef
+                                ? hasTxt
+                                  ? m.termText
+                                  : img
+                                  ? ''
+                                  : q.presentedAnswer
+                                : hasTxt
+                                ? m.defText
+                                : img
+                                ? ''
+                                : q.presentedAnswer;
+                              return { text: txt, imageUrl: img, hasText: hasTxt };
+                            })()
+                          : resolveOptionMedia(q.presentedAnswer);
+                        const canSpeakOpp = oppMedia.hasText && !isFormulaFace(oppMedia.text, oppositeLang);
+                        return (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 min-h-[235px]">
+                            <div className="sm:pr-7 sm:border-r-2 sm:border-[#EDEFF4] dark:sm:border-[#2E3856] flex flex-col">
+                              <div className="inline-flex items-center gap-2 text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
+                                <span>{promptLabel}</span>
+                                {canSpeakPrompt && (
+                                  <button
+                                    type="button"
+                                    onClick={() => speak(promptText, lang)}
+                                    className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                                    title="Phát âm"
+                                  >
+                                    <Volume2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+
+                              {promptImageUrl && !promptHasText ? (
+                                <div className="flex-1 flex items-center justify-center py-4">
+                                  <img
+                                    src={promptImageUrl}
+                                    alt="Hình minh họa"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openImageZoom(promptImageUrl, 'Hình minh họa', e.currentTarget);
+                                    }}
+                                    title="Nhấn để phóng to ảnh"
+                                    className="w-[116px] h-[116px] rounded-[10px] object-cover cursor-zoom-in select-none"
+                                  />
+                                </div>
+                              ) : promptImageUrl && promptHasText ? (
+                                <div className="mt-6 flex items-start justify-between gap-4">
+                                  <p className="text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words flex-1 min-w-0">
+                                    {promptText}
+                                  </p>
+                                  <img
+                                    src={promptImageUrl}
+                                    alt={promptText}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openImageZoom(promptImageUrl, promptText, e.currentTarget);
+                                    }}
+                                    title="Nhấn để phóng to ảnh"
+                                    className="w-[112px] h-[112px] rounded-[10px] object-cover shrink-0 mt-3 cursor-zoom-in select-none"
+                                  />
+                                </div>
+                              ) : (
+                                <p className="mt-6 text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                                  {promptText}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="pt-6 sm:pt-0 sm:pl-7 flex flex-col">
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="inline-flex items-center gap-2 text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
+                                  <span>{oppositeLabel}</span>
+                                  {canSpeakOpp && (
+                                    <button
+                                      type="button"
+                                      onClick={() => speak(oppMedia.text, oppositeLang)}
+                                      className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                                      title="Phát âm"
+                                    >
+                                      <Volume2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                <span className="text-[15px] font-medium text-[#939BB4] tabular-nums">
+                                  {q.questionIndex}/{questions.length}
+                                </span>
+                              </div>
+
+                              {oppMedia.imageUrl && !oppMedia.hasText ? (
+                                <div className="flex-1 flex items-center justify-center py-4">
+                                  <img
+                                    src={oppMedia.imageUrl}
+                                    alt="Hình minh họa"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openImageZoom(oppMedia.imageUrl, 'Hình minh họa', e.currentTarget);
+                                    }}
+                                    title="Nhấn để phóng to ảnh"
+                                    className="w-[116px] h-[116px] rounded-[10px] object-cover cursor-zoom-in select-none"
+                                  />
+                                </div>
+                              ) : oppMedia.imageUrl && oppMedia.hasText ? (
+                                <div className="mt-6 flex items-start justify-between gap-4">
+                                  <p className="text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words flex-1 min-w-0">
+                                    {oppMedia.text}
+                                  </p>
+                                  <img
+                                    src={oppMedia.imageUrl}
+                                    alt={oppMedia.text}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openImageZoom(oppMedia.imageUrl, oppMedia.text, e.currentTarget);
+                                    }}
+                                    title="Nhấn để phóng to ảnh"
+                                    className="w-[112px] h-[112px] rounded-[10px] object-cover shrink-0 mt-3 cursor-zoom-in select-none"
+                                  />
+                                </div>
+                              ) : (
+                                <p className="mt-6 text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                                  {oppMedia.text || q.presentedAnswer}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })() : (
+                        <div className={promptImageUrl ? 'space-y-[20px]' : 'space-y-6'}>
+                          <div className="flex items-center justify-between gap-4">
                             <div className="inline-flex items-center gap-2 text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
                               <span>{promptLabel}</span>
-                              <button
-                                type="button"
-                                onClick={() => speak(q.prompt, lang)}
-                                className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
-                                title="Phát âm"
-                              >
-                                <Volume2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                            <p className="mt-6 text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
-                              {q.prompt}
-                            </p>
-                          </div>
-
-                          <div className="pt-6 sm:pt-0 sm:pl-7 flex flex-col">
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="inline-flex items-center gap-2 text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
-                                <span>{oppositeLabel}</span>
+                              {canSpeakPrompt && (
                                 <button
                                   type="button"
-                                  onClick={() => speak(q.presentedAnswer, oppositeLang)}
-                                  className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                                  onClick={() => speak(promptText, lang)}
+                                  className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
                                   title="Phát âm"
                                 >
                                   <Volume2 className="w-4 h-4" />
                                 </button>
-                              </div>
-
-                              <span className="text-[13px] font-bold text-[#939BB4] tabular-nums">
-                                {q.questionIndex} / {questions.length}
-                              </span>
-                            </div>
-                            <p className="mt-6 text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
-                              {q.presentedAnswer}
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-6">
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#586380] dark:text-[#A8B1D1]">
-                              <span>{promptLabel}</span>
-                              <button
-                                type="button"
-                                onClick={() => speak(q.prompt, lang)}
-                                className="p-1 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#131432] text-[#586380] dark:text-[#A8B1D1] transition"
-                                title="Phát âm"
-                              >
-                                <Volume2 className="w-4 h-4" />
-                              </button>
+                              )}
                             </div>
 
-                            <span className="text-[13px] font-bold text-[#939BB4] tabular-nums">
-                              {q.questionIndex} / {questions.length}
+                            <span className="text-[15px] font-medium text-[#939BB4] tabular-nums">
+                              {q.questionIndex}/{questions.length}
                             </span>
                           </div>
 
-                          <h3 className="text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
-                            {q.prompt}
-                          </h3>
+                          {promptImageUrl && !promptHasText ? (
+                            <div className="w-full flex items-center justify-center pt-[11px] pb-[5px]">
+                              <img
+                                src={promptImageUrl}
+                                alt="Hình minh họa câu hỏi"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openImageZoom(promptImageUrl, 'Hình minh họa câu hỏi', e.currentTarget);
+                                }}
+                                title="Nhấn để phóng to ảnh"
+                                className="w-[120px] h-[120px] rounded-[10px] object-cover cursor-zoom-in select-none"
+                              />
+                            </div>
+                          ) : promptImageUrl && promptHasText ? (
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+                              <h3 className="flex-1 min-w-0 text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                                {promptText}
+                              </h3>
+                              <img
+                                src={promptImageUrl}
+                                alt={promptText || 'Hình minh họa câu hỏi'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openImageZoom(promptImageUrl, promptText || 'Hình minh họa câu hỏi', e.currentTarget);
+                                }}
+                                title="Nhấn để phóng to ảnh"
+                                className="w-[136px] h-[136px] rounded-[10px] object-cover shrink-0 translate-y-[3px] cursor-zoom-in select-none"
+                              />
+                            </div>
+                          ) : (
+                            <h3 className="text-[19px] sm:text-[21px] font-normal text-[#282E3E] dark:text-white leading-relaxed break-words">
+                              {promptText}
+                            </h3>
+                          )}
                         </div>
                       )}
 
@@ -1873,32 +2232,70 @@ export default function TestPage() {
                       <div
                         className={
                           q.uiQuestionType === 'TRUE_FALSE'
-                            ? 'mt-7'
+                            ? 'mt-[53px]'
                             : q.uiQuestionType === 'WRITTEN'
-                            ? 'mt-[89px]'
+                            ? promptImageUrl
+                              ? 'mt-[36px]'
+                              : 'mt-[89px]'
+                            : promptImageUrl
+                            ? 'mt-[69px]'
                             : 'mt-[82px]'
                         }
                       >
                         {q.uiQuestionType === 'MULTIPLE_CHOICE' && (
                           <div>
                             <p className="text-[13.5px] font-bold text-[#586380] dark:text-[#A8B1D1] mb-[23px]">
-                              Chọn đáp án
+                              Chọn đáp án đúng
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[23px]">
                               {(q.options || []).map((opt, i) => {
                                 const active = currentVal === opt;
+                                const optMedia = resolveOptionMedia(opt);
                                 return (
                                   <button
                                     key={`${i}-${opt}`}
                                     type="button"
                                     onClick={() => handleAnswerChange(q.questionIndex, opt, true)}
-                                    className={`px-5 py-4 rounded-lg border-2 text-left text-[14.5px] transition-all duration-150 ${
+                                    className={`px-5 py-4 rounded-lg border-2 text-left text-[14.5px] transition-all duration-150 flex items-center ${
                                       active
                                         ? 'border-[#4255FF] bg-[#EEF1FF] dark:bg-[#272A54] text-[#282E3E] dark:text-white font-semibold'
                                         : 'border-[#E2E6F0] dark:border-[#2E3856] hover:border-[#939BB4] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856]/60 text-[#282E3E] dark:text-white font-normal'
                                     }`}
                                   >
-                                    {opt}
+                                    {optMedia.imageUrl && !optMedia.hasText ? (
+                                      <div className="w-full h-full flex items-center justify-center py-1">
+                                        <img
+                                          src={optMedia.imageUrl}
+                                          alt={`Đáp án ${i + 1}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openImageZoom(optMedia.imageUrl, `Đáp án ${i + 1}`, e.currentTarget);
+                                          }}
+                                          title="Nhấn để phóng to ảnh"
+                                          className="w-[120px] h-[120px] rounded-[10px] object-cover cursor-zoom-in select-none"
+                                        />
+                                      </div>
+                                    ) : optMedia.imageUrl && optMedia.hasText ? (
+                                      <div className="w-full min-h-[85px] flex items-center justify-between gap-3 min-w-0">
+                                        <span className="leading-snug break-words self-center">
+                                          {optMedia.text}
+                                        </span>
+                                        <img
+                                          src={optMedia.imageUrl}
+                                          alt={optMedia.text}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openImageZoom(optMedia.imageUrl, optMedia.text || `Đáp án ${i + 1}`, e.currentTarget);
+                                          }}
+                                          title="Nhấn để phóng to ảnh"
+                                          className="w-[66px] h-[66px] rounded-[8px] object-cover shrink-0 self-end translate-y-[1px] cursor-zoom-in select-none"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <span className="leading-snug break-words">
+                                        {optMedia.text || opt}
+                                      </span>
+                                    )}
                                   </button>
                                 );
                               })}
@@ -1908,7 +2305,7 @@ export default function TestPage() {
 
                         {q.uiQuestionType === 'TRUE_FALSE' && (
                           <div>
-                            <p className="text-[13.5px] font-bold text-[#939BB4] dark:text-[#A8B1D1] mb-[23px]">
+                            <p className="text-[14.5px] font-bold text-[#939BB4] dark:text-[#A8B1D1] mb-[23px]">
                               Chọn câu trả lời
                             </p>
                             <div className="grid grid-cols-2 gap-[23px]">
@@ -1966,7 +2363,7 @@ export default function TestPage() {
                                 }
                               }}
                               placeholder="Nhập đáp án"
-                              className="w-full px-5 py-4 rounded-xl border-2 border-transparent bg-[#F6F7FB] dark:bg-[#131432] focus:bg-white dark:focus:bg-[#131432] focus:border-[#4255FF] outline-none text-[15px] text-[#282E3E] dark:text-white placeholder-[#939BB4] transition"
+                              className="w-full px-5 py-4 rounded-[8px] border-2 border-transparent bg-[#F6F7FB] hover:bg-[#F1F3F9] focus:bg-[#F6F7FB] dark:bg-[#131432] dark:focus:bg-[#131432] focus:border-[#94A1FF] outline-none text-[15px] font-semibold text-[#282E3E] dark:text-white placeholder-[#939BB4] transition-all"
                             />
                             <div className="pt-7 flex justify-end">
                               <button
@@ -1993,9 +2390,9 @@ export default function TestPage() {
                           </div>
                         )}
 
-                        {/* Centered "Don't know?" link (Shown on MULTIPLE_CHOICE; omitted on TRUE_FALSE & WRITTEN) */}
+                        {/* Centered "Don't know?" link (vertically centered between bottom of options and bottom of card) */}
                         {q.uiQuestionType === 'MULTIPLE_CHOICE' && (
-                          <div className="pt-[19px] text-center">
+                          <div className="py-[30px] flex items-center justify-center">
                             <button
                               type="button"
                               onClick={() => handleDontKnowQuestion(q.questionIndex)}
@@ -2014,13 +2411,89 @@ export default function TestPage() {
                   );
                 })}
 
-                {/* Matching Block (Definition mode: 503px slot; Term mode: 200px slot; min-h-[57px]; rounded-[4px]; darker dashed hover) */}
+                {/* Matching Block (with image support for prompts, slots & answer bank) */}
                 {matchingQuestions.length > 0 &&
                   (() => {
+                    const allCards = setDetail?.cards || [];
                     const isFillingTerms =
                       matchingQuestions[0].displayPromptSide === 'DEFINITION';
+
+                    const resolveMatchPromptMedia = (mq) => {
+                      const pIsDef = mq.displayPromptSide === 'DEFINITION';
+                      const card = allCards.find((c) => String(c.id) === String(mq.cardId));
+                      const m = parseCardMedia(
+                        card || {
+                          term: pIsDef ? mq.expectedAnswer : mq.prompt,
+                          definition: pIsDef ? mq.prompt : mq.expectedAnswer,
+                          imageUrl: mq.imageUrl,
+                        }
+                      );
+                      const img = pIsDef ? m.defImageUrl : m.termImageUrl;
+                      const hasTxt = pIsDef ? m.hasDefText : m.hasTermText;
+                      const txt = pIsDef
+                        ? hasTxt
+                          ? m.defText
+                          : img
+                          ? ''
+                          : mq.prompt
+                        : hasTxt
+                        ? m.termText
+                        : img
+                        ? ''
+                        : mq.prompt;
+                      return { text: txt, imageUrl: img, hasText: hasTxt };
+                    };
+
+                    const resolveMatchAnswerMedia = (ansRaw) => {
+                      const norm = (ansRaw || '').trim().toLowerCase();
+                      const card = allCards.find((c) => {
+                        const m = parseCardMedia(c);
+                        const aRaw = isFillingTerms ? c.term : c.definition;
+                        const aClean = isFillingTerms ? m.termText : m.defText;
+                        return (
+                          (aRaw || '').trim().toLowerCase() === norm ||
+                          (aClean || '').trim().toLowerCase() === norm
+                        );
+                      });
+                      if (!card) {
+                        const parsed = parseCardMedia({ term: ansRaw, definition: ansRaw });
+                        if (parsed.termImageUrl) {
+                          return {
+                            text: parsed.hasTermText ? parsed.termText : '',
+                            imageUrl: parsed.termImageUrl,
+                            hasText: parsed.hasTermText,
+                          };
+                        }
+                        return { text: ansRaw, imageUrl: '', hasText: Boolean((ansRaw || '').trim()) };
+                      }
+                      const m = parseCardMedia(card);
+                      const img = isFillingTerms ? m.termImageUrl : m.defImageUrl;
+                      const hasTxt = isFillingTerms ? m.hasTermText : m.hasDefText;
+                      const txt = isFillingTerms
+                        ? hasTxt
+                          ? m.termText
+                          : img
+                          ? ''
+                          : ansRaw
+                        : hasTxt
+                        ? m.defText
+                        : img
+                        ? ''
+                        : ansRaw;
+                      return { text: txt, imageUrl: img, hasText: hasTxt };
+                    };
+
+                    const hasPromptImages = matchingQuestions.some((mq) =>
+                      Boolean(resolveMatchPromptMedia(mq).imageUrl)
+                    );
+                    const hasBankImages = matchingPoolAnswers.some((ans) =>
+                      Boolean(resolveMatchAnswerMedia(ans).imageUrl)
+                    );
+
                     const slotWidthClass = isFillingTerms
-                      ? 'w-full sm:w-[200px] shrink-0'
+                      ? hasPromptImages
+                        ? 'w-full sm:w-[390px] shrink-0'
+                        : 'w-full sm:w-[200px] shrink-0'
                       : 'w-full sm:w-[503px] shrink-0';
 
                     return (
@@ -2029,23 +2502,31 @@ export default function TestPage() {
                           <span className="text-[13.5px] font-bold text-[#939BB4] dark:text-[#A8B1D1]">
                             Câu hỏi ghép thẻ
                           </span>
-                          <span className="text-[13px] font-bold text-[#939BB4] tabular-nums">
+                          <span className="text-[15px] font-medium text-[#939BB4] tabular-nums">
                             {matchingQuestions[0].questionIndex}-
-                            {matchingQuestions[matchingQuestions.length - 1].questionIndex} /{' '}
+                            {matchingQuestions[matchingQuestions.length - 1].questionIndex}/
                             {questions.length}
                           </span>
                         </div>
 
                         <h3 className="mt-[18px] pb-6 border-b border-[#EDEFF4] dark:border-[#2E3856] text-[15px] sm:text-[15.5px] font-bold text-[#282E3E] dark:text-white tracking-[-0.005em] leading-[1.45]">
-                          {isFillingTerms
+                          {hasPromptImages
+                            ? isFillingTerms
+                              ? 'Nhấp vào hình ảnh hoặc định nghĩa để ghép với thuật ngữ'
+                              : 'Nhấp vào hình ảnh hoặc thuật ngữ để ghép với định nghĩa'
+                            : isFillingTerms
                             ? 'Nhấp vào một thuật ngữ để ghép với định nghĩa'
                             : 'Nhấp vào một định nghĩa để ghép với thuật ngữ'}
                         </h3>
 
-                        {/* Matching Drop Slots (Left) + Fixed Prompts (Right) — Images 1 & 2 */}
+                        {/* Matching Drop Slots (Left) + Fixed Prompts (Right) */}
                         <div className="pt-7 space-y-5">
                           {matchingQuestions.map((mq) => {
                             const matchedVal = responses[mq.questionIndex] || '';
+                            const matchedMedia = matchedVal
+                              ? resolveMatchAnswerMedia(matchedVal)
+                              : null;
+                            const promptMedia = resolveMatchPromptMedia(mq);
                             const firstEmptyMq = matchingQuestions.find(
                               (item) => !responses[item.questionIndex]
                             );
@@ -2069,11 +2550,44 @@ export default function TestPage() {
                                         handleAnswerChange(mq.questionIndex, '');
                                         setActiveMatchSlotIndex(mq.questionIndex);
                                       }}
-                                      className="w-full min-h-[56px] px-4 py-3 rounded-[4px] border-2 border-[#EDEFF4] dark:border-[#2E3856] hover:border-[#7B84A0] bg-white dark:bg-[#202140] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                                      className={`w-full ${
+                                        matchedMedia?.imageUrl ? 'min-h-[144px] py-5' : 'min-h-[56px] py-2.5'
+                                      } px-4 rounded-[4px] border-2 border-[#EDEFF4] dark:border-[#2E3856] hover:border-[#7B84A0] bg-white dark:bg-[#202140] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer`}
                                     >
-                                      <span className="text-[14.5px] font-medium text-[#586380] dark:text-white leading-[1.45] break-words">
-                                        {matchedVal}
-                                      </span>
+                                      {matchedMedia?.imageUrl && !matchedMedia?.hasText ? (
+                                        <div className="flex-1 flex items-center justify-center pl-4">
+                                          <img
+                                            src={matchedMedia.imageUrl}
+                                            alt="Đáp án"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openImageZoom(matchedMedia.imageUrl, 'Đáp án', e.currentTarget);
+                                            }}
+                                            title="Nhấn để phóng to ảnh"
+                                            className="w-[96px] h-[96px] rounded-[10px] object-cover shrink-0 cursor-zoom-in select-none"
+                                          />
+                                        </div>
+                                      ) : matchedMedia?.imageUrl && matchedMedia?.hasText ? (
+                                        <div className="flex-1 flex items-center justify-between gap-3 min-w-0">
+                                          <span className="text-[14.5px] font-semibold text-[#586380] dark:text-white leading-[1.45] break-words">
+                                            {matchedMedia.text}
+                                          </span>
+                                          <img
+                                            src={matchedMedia.imageUrl}
+                                            alt={matchedMedia.text}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openImageZoom(matchedMedia.imageUrl, matchedMedia.text, e.currentTarget);
+                                            }}
+                                            title="Nhấn để phóng to ảnh"
+                                            className="w-[96px] h-[96px] rounded-[10px] object-cover shrink-0 cursor-zoom-in select-none"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <span className="text-[14.5px] font-semibold text-[#586380] dark:text-white leading-[1.45] break-words">
+                                          {matchedMedia?.text || matchedVal}
+                                        </span>
+                                      )}
                                       <X className="w-4 h-4 text-[#586380] dark:text-[#A8B1D1] shrink-0" />
                                     </button>
                                   ) : (
@@ -2100,23 +2614,57 @@ export default function TestPage() {
                                   )}
                                 </div>
 
-                                <div className="flex-1 min-w-0 text-[15.5px] font-normal text-[#282E3E] dark:text-white leading-[1.5] break-words">
-                                  {mq.prompt}
+                                <div className="flex-1 min-w-0">
+                                  {promptMedia.imageUrl && !promptMedia.hasText ? (
+                                    <div className="flex items-center justify-center py-1">
+                                      <img
+                                        src={promptMedia.imageUrl}
+                                        alt="Hình minh họa"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openImageZoom(promptMedia.imageUrl, 'Hình minh họa', e.currentTarget);
+                                        }}
+                                        title="Nhấn để phóng to ảnh"
+                                        className="w-[104px] h-[104px] rounded-[10px] object-cover cursor-zoom-in select-none"
+                                      />
+                                    </div>
+                                  ) : promptMedia.imageUrl && promptMedia.hasText ? (
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-[15.5px] font-normal text-[#282E3E] dark:text-white leading-[1.5] break-words">
+                                        {promptMedia.text}
+                                      </span>
+                                      <img
+                                        src={promptMedia.imageUrl}
+                                        alt={promptMedia.text}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openImageZoom(promptMedia.imageUrl, promptMedia.text, e.currentTarget);
+                                        }}
+                                        title="Nhấn để phóng to ảnh"
+                                        className="w-[104px] h-[104px] rounded-[10px] object-cover shrink-0 cursor-zoom-in select-none"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <span className="text-[15.5px] font-normal text-[#282E3E] dark:text-white leading-[1.5] break-words">
+                                      {promptMedia.text}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             );
                           })}
                         </div>
 
-                        {/* Subtle Divider + Bottom Answer Bank (Flex-wrap pills for Terms in Image 3; stacked pills for long Definitions) */}
+                        {/* Subtle Divider + Bottom Answer Bank (supports square image tiles matched reference) */}
                         <div
                           className={`mt-10 pt-10 border-t border-[#EDEFF4] dark:border-[#2E3856] ${
-                            isFillingTerms
-                              ? 'flex flex-wrap items-center gap-3'
+                            isFillingTerms || hasBankImages
+                              ? 'flex flex-wrap items-stretch gap-3'
                               : 'flex flex-col items-start space-y-3.5'
                           }`}
                         >
                           {matchingPoolAnswers.map((ans, idx) => {
+                            const ansMedia = resolveMatchAnswerMedia(ans);
                             const usedBy = matchingQuestions.find(
                               (mq) => responses[mq.questionIndex] === ans
                             );
@@ -2126,12 +2674,31 @@ export default function TestPage() {
                                 <div
                                   key={`${idx}-${ans}`}
                                   className={`${
-                                    isFillingTerms
-                                      ? 'px-4 py-2.5 rounded-lg border-2 border-transparent'
+                                    isFillingTerms || hasBankImages
+                                      ? `px-4 py-2.5 rounded-lg border-2 border-transparent flex items-center justify-center ${
+                                          hasBankImages ? 'min-h-[116px]' : ''
+                                        }`
                                       : 'px-1 py-1'
-                                  } text-left text-[14.5px] font-medium text-[#939BB4] dark:text-[#646F90] leading-[1.45] select-none`}
+                                  } text-left text-[14.5px] font-semibold text-[#939BB4] dark:text-[#646F90] leading-[1.45] select-none opacity-40`}
                                 >
-                                  {ans}
+                                  {ansMedia.imageUrl && !ansMedia.hasText ? (
+                                    <img
+                                      src={ansMedia.imageUrl}
+                                      alt="Đã chọn"
+                                      className="w-[96px] h-[96px] rounded-[8px] object-cover"
+                                    />
+                                  ) : ansMedia.imageUrl && ansMedia.hasText ? (
+                                    <div className="flex items-center gap-3">
+                                      <span>{ansMedia.text}</span>
+                                      <img
+                                        src={ansMedia.imageUrl}
+                                        alt={ansMedia.text}
+                                        className="w-[96px] h-[96px] rounded-[8px] object-cover shrink-0"
+                                      />
+                                    </div>
+                                  ) : (
+                                    ansMedia.text || ans
+                                  )}
                                 </div>
                               );
                             }
@@ -2170,9 +2737,32 @@ export default function TestPage() {
                                     );
                                   }
                                 }}
-                                className="px-4 py-2.5 rounded-lg border-2 border-[#EDEFF4] dark:border-[#2E3856] hover:border-[#939BB4] dark:hover:border-[#646F90] bg-white dark:bg-[#202140] text-left text-[14.5px] font-semibold text-[#586380] dark:text-white leading-[1.45] transition-colors cursor-pointer"
+                                className={`${
+                                  ansMedia.imageUrl && !ansMedia.hasText
+                                    ? 'p-2.5'
+                                    : hasBankImages
+                                    ? 'px-5 py-2.5 min-h-[116px]'
+                                    : 'px-4 py-2.5'
+                                } rounded-lg border-2 border-[#EDEFF4] dark:border-[#2E3856] hover:border-[#939BB4] dark:hover:border-[#646F90] bg-white dark:bg-[#202140] flex items-center justify-center text-left text-[14.5px] font-semibold text-[#586380] dark:text-white leading-[1.45] transition-colors cursor-pointer`}
                               >
-                                {ans}
+                                {ansMedia.imageUrl && !ansMedia.hasText ? (
+                                  <img
+                                    src={ansMedia.imageUrl}
+                                    alt={`Đáp án ${idx + 1}`}
+                                    className="w-[96px] h-[96px] rounded-[8px] object-cover select-none"
+                                  />
+                                ) : ansMedia.imageUrl && ansMedia.hasText ? (
+                                  <div className="flex items-center gap-3">
+                                    <span>{ansMedia.text}</span>
+                                    <img
+                                      src={ansMedia.imageUrl}
+                                      alt={ansMedia.text}
+                                      className="w-[96px] h-[96px] rounded-[8px] object-cover shrink-0 select-none"
+                                    />
+                                  </div>
+                                ) : (
+                                  <span>{ansMedia.text || ans}</span>
+                                )}
                               </button>
                             );
                           })}
@@ -2254,6 +2844,65 @@ export default function TestPage() {
                 const printOptions =
                   item.questionType === 'TRUE_FALSE' ? ['Đúng', 'Sai'] : item.options || [];
 
+                const allCards = setDetail?.cards || [];
+                const pIsDef = item.displayPromptSide === 'DEFINITION';
+                const matched = allCards.find((c) => String(c.id) === String(item.cardId));
+                const cm = parseCardMedia(
+                  matched || {
+                    term: pIsDef ? item.correctAnswer : item.prompt,
+                    definition: pIsDef ? item.prompt : item.correctAnswer,
+                    imageUrl: item.imageUrl,
+                  }
+                );
+                const rawPImg = pIsDef ? cm.defImageUrl : cm.termImageUrl;
+                const pHasTxt = pIsDef ? cm.hasDefText : cm.hasTermText;
+                const pImg = item.questionType === 'WRITTEN' && pHasTxt ? '' : rawPImg;
+                const pTxt = pIsDef
+                  ? cm.hasDefText
+                    ? cm.defText
+                    : pImg
+                    ? ''
+                    : item.prompt
+                  : cm.hasTermText
+                  ? cm.termText
+                  : pImg
+                  ? ''
+                  : item.prompt;
+
+                const resolvePrintOpt = (optRaw) => {
+                  if (item.questionType === 'TRUE_FALSE') {
+                    return { text: optRaw, imageUrl: '', hasText: true };
+                  }
+                  const norm = (optRaw || '').trim().toLowerCase();
+                  const optCard = allCards.find((c) => {
+                    const m = parseCardMedia(c);
+                    const aRaw = pIsDef ? c.term : c.definition;
+                    const aClean = pIsDef ? m.termText : m.defText;
+                    return (
+                      (aRaw || '').trim().toLowerCase() === norm ||
+                      (aClean || '').trim().toLowerCase() === norm
+                    );
+                  });
+                  if (!optCard) {
+                    return { text: optRaw, imageUrl: '', hasText: Boolean((optRaw || '').trim()) };
+                  }
+                  const m = parseCardMedia(optCard);
+                  const img = pIsDef ? m.termImageUrl : m.defImageUrl;
+                  const hasTxt = pIsDef ? m.hasTermText : m.hasDefText;
+                  const txt = pIsDef
+                    ? hasTxt
+                      ? m.termText
+                      : img
+                      ? ''
+                      : optRaw
+                    : hasTxt
+                    ? m.defText
+                    : img
+                    ? ''
+                    : optRaw;
+                  return { text: txt, imageUrl: img, hasText: hasTxt };
+                };
+
                 return (
                   <div
                     key={`${item.cardId}-${idx}`}
@@ -2262,28 +2911,123 @@ export default function TestPage() {
                     <div className="flex items-center justify-between text-[12px] font-bold">
                       <span className="text-[#64748B]">
                         {item.displayPromptSide === 'TERM' ? 'Thuật ngữ' : 'Định nghĩa'} · Câu{' '}
-                        {item.questionIndex} / {result.totalQuestions}
+                        {item.questionIndex}/{result.totalQuestions}
                       </span>
                       <span className={statusClass}>{statusLabel}</span>
                     </div>
 
-                    <p className="text-[15px] font-medium text-[#0F172A] leading-relaxed">
-                      {item.prompt}
-                    </p>
-
-                    {item.questionType === 'TRUE_FALSE' && item.presentedAnswer && (
-                      <p className="text-[13.5px] italic text-[#334155]">
-                        → {item.presentedAnswer}
+                    {item.questionType === 'TRUE_FALSE' ? (() => {
+                      const oppCard = allCards.find(
+                        (c) => String(c.id) === String(item.presentedCardId || item.cardId)
+                      );
+                      const oppMedia = oppCard
+                        ? (() => {
+                            const m = parseCardMedia(oppCard);
+                            const img = pIsDef ? m.termImageUrl : m.defImageUrl;
+                            const hasTxt = pIsDef ? m.hasTermText : m.hasDefText;
+                            const txt = pIsDef
+                              ? hasTxt
+                                ? m.termText
+                                : img
+                                ? ''
+                                : item.presentedAnswer
+                              : hasTxt
+                              ? m.defText
+                              : img
+                              ? ''
+                              : item.presentedAnswer;
+                            return { text: txt, imageUrl: img, hasText: hasTxt };
+                          })()
+                        : resolvePrintOpt(item.presentedAnswer || '');
+                      return (
+                        <div className="grid grid-cols-2 gap-5 rounded-lg border border-[#E2E8F0] p-3.5 bg-[#F8FAFC]/50">
+                          <div className="space-y-1.5 pr-4 border-r border-[#E2E8F0]">
+                            <p className="text-[11px] font-bold uppercase text-[#64748B]">
+                              {pIsDef ? 'Định nghĩa' : 'Thuật ngữ'}
+                            </p>
+                            {pHasTxt && (
+                              <p className="text-[14.5px] font-medium text-[#0F172A] leading-relaxed">
+                                {pTxt}
+                              </p>
+                            )}
+                            {pImg && (
+                              <img
+                                src={pImg}
+                                alt={pTxt || 'Hình minh họa'}
+                                className="w-[72px] h-[72px] rounded-[6px] object-cover border border-[#E2E8F0]"
+                              />
+                            )}
+                          </div>
+                          <div className="space-y-1.5 pl-1">
+                            <p className="text-[11px] font-bold uppercase text-[#64748B]">
+                              {pIsDef ? 'Thuật ngữ' : 'Định nghĩa'}
+                            </p>
+                            {oppMedia.hasText && (
+                              <p className="text-[14.5px] font-medium text-[#0F172A] leading-relaxed">
+                                {oppMedia.text}
+                              </p>
+                            )}
+                            {oppMedia.imageUrl && (
+                              <img
+                                src={oppMedia.imageUrl}
+                                alt={oppMedia.text || 'Hình minh họa'}
+                                className="w-[72px] h-[72px] rounded-[6px] object-cover border border-[#E2E8F0]"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })() : pImg && !pHasTxt ? (
+                      <div className="py-1">
+                        <img
+                          src={pImg}
+                          alt="Hình minh họa"
+                          className="w-[88px] h-[88px] rounded-[8px] object-cover border border-[#E2E8F0]"
+                        />
+                      </div>
+                    ) : pImg && pHasTxt ? (
+                      <div className="flex items-center justify-between gap-4">
+                        <p className="text-[15px] font-medium text-[#0F172A] leading-relaxed flex-1">
+                          {pTxt}
+                        </p>
+                        <img
+                          src={pImg}
+                          alt={pTxt}
+                          className="w-[80px] h-[80px] rounded-[8px] object-cover border border-[#E2E8F0] shrink-0"
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-[15px] font-medium text-[#0F172A] leading-relaxed">
+                        {pTxt}
                       </p>
                     )}
 
                     {printOptions.length > 0 ? (
                       <div className="space-y-2.5 pt-1.5">
                         {printOptions.map((opt, optIdx) => {
+                          const optMedia = resolvePrintOpt(opt);
                           const isCorrectOpt =
                             normalizeBasic(opt) === normalizeBasic(item.correctAnswer);
                           const isUserChoice =
                             !isSkipped && normalizeBasic(opt) === normalizeBasic(item.userAnswer);
+
+                          const renderOptContent = (extraLabel = null, textClass = 'text-[14px] text-[#64748B]') => (
+                            <div className="flex items-center gap-3">
+                              {optMedia.imageUrl && (
+                                <img
+                                  src={optMedia.imageUrl}
+                                  alt={optMedia.text || `Đáp án ${optIdx + 1}`}
+                                  className="w-[52px] h-[52px] rounded-[6px] object-cover border border-[#E2E8F0] shrink-0"
+                                />
+                              )}
+                              {optMedia.hasText && (
+                                <span className={textClass}>
+                                  {optMedia.text} {extraLabel}
+                                </span>
+                              )}
+                              {!optMedia.hasText && extraLabel}
+                            </div>
+                          );
 
                           if (isCorrectOpt) {
                             return (
@@ -2291,14 +3035,14 @@ export default function TestPage() {
                                 <span className="w-4 h-4 rounded-full border-2 border-[#0F766E] flex items-center justify-center text-[10px] font-extrabold text-[#0F766E] shrink-0">
                                   ✓
                                 </span>
-                                <span className="text-[14px] font-bold text-[#0F172A]">
-                                  {opt}{' '}
-                                  {!item.correct && (
+                                {renderOptContent(
+                                  !item.correct ? (
                                     <span className="text-[12px] font-semibold text-[#0F766E]">
                                       (Đáp án đúng)
                                     </span>
-                                  )}
-                                </span>
+                                  ) : null,
+                                  'text-[14px] font-bold text-[#0F172A]'
+                                )}
                               </div>
                             );
                           }
@@ -2309,12 +3053,12 @@ export default function TestPage() {
                                 <span className="w-4 h-4 rounded-full border-2 border-[#C2410C] flex items-center justify-center text-[10px] font-extrabold text-[#C2410C] shrink-0">
                                   ✕
                                 </span>
-                                <span className="text-[14px] font-semibold text-[#7C2D12] line-through">
-                                  {opt}
-                                </span>
-                                <span className="text-[12px] font-semibold text-[#C2410C]">
-                                  (Bạn chọn)
-                                </span>
+                                {renderOptContent(
+                                  <span className="text-[12px] font-semibold text-[#C2410C]">
+                                    (Bạn chọn)
+                                  </span>,
+                                  'text-[14px] font-semibold text-[#7C2D12] line-through'
+                                )}
                               </div>
                             );
                           }
@@ -2322,7 +3066,7 @@ export default function TestPage() {
                           return (
                             <div key={optIdx} className="flex items-center gap-2.5">
                               <span className="w-4 h-4 rounded-full border border-[#94A3B8] shrink-0 inline-block" />
-                              <span className="text-[14px] text-[#64748B]">{opt}</span>
+                              {renderOptContent()}
                             </div>
                           );
                         })}
@@ -2380,21 +3124,30 @@ export default function TestPage() {
                       const firstIdx = group.items[0].questionIndex;
                       const lastIdx = group.items[group.items.length - 1].questionIndex;
 
-                      // Left column shows definitions; right column shows deterministic lettered terms A, B, C...
+                      // Left column shows definitions (parsed text + image); right column shows deterministic lettered terms A, B, C...
                       const leftDefinitions = group.items.map((mq) => {
                         const raw = cardLookup.get(mq.cardId);
+                        const m = parseCardMedia(
+                          raw || { term: mq.expectedAnswer, definition: mq.prompt, imageUrl: mq.imageUrl }
+                        );
                         return {
                           questionIndex: mq.questionIndex,
-                          text: raw ? raw.definition : mq.prompt,
+                          text: m.hasDefText ? m.defText : m.defImageUrl ? '' : mq.prompt,
+                          imageUrl: m.defImageUrl,
                         };
                       });
 
-                      // Order right-column terms following matchingPoolAnswers order (resolved to term when in Definition mode)
+                      // Order right-column terms following matchingPoolAnswers order (parsed text + image)
                       const rawTerms = group.items.map((mq) => {
                         const raw = cardLookup.get(mq.cardId);
+                        const m = parseCardMedia(
+                          raw || { term: mq.expectedAnswer, definition: mq.prompt }
+                        );
                         return {
                           cardId: mq.cardId,
-                          term: raw ? raw.term : mq.expectedAnswer,
+                          rawTerm: raw ? raw.term : mq.expectedAnswer,
+                          text: m.hasTermText ? m.termText : m.termImageUrl ? '' : mq.expectedAnswer,
+                          imageUrl: m.termImageUrl,
                           expectedAnswer: mq.expectedAnswer,
                         };
                       });
@@ -2403,45 +3156,65 @@ export default function TestPage() {
                           ? matchingPoolAnswers.map((poolAns, idx) => {
                               const found = rawTerms.find(
                                 (rt) =>
-                                  rt.expectedAnswer === poolAns || rt.term === poolAns
+                                  rt.expectedAnswer === poolAns || rt.rawTerm === poolAns
                               );
-                              return found ? found.term : rawTerms[idx]?.term || poolAns;
+                              return found || rawTerms[idx] || { text: poolAns, imageUrl: '' };
                             })
-                          : rawTerms.map((rt) => rt.term);
+                          : rawTerms;
 
                       return (
                         <div className="grid grid-cols-12 gap-7 items-start pt-1">
-                          {/* Left Column: Blank write-in rounded boxes + Definitions */}
-                          <div className="col-span-8 space-y-6">
+                          {/* Left Column: Blank write-in rounded boxes + Definitions (text + image) */}
+                          <div className="col-span-7 space-y-5">
                             {leftDefinitions.map((ld) => (
                               <div
                                 key={ld.questionIndex}
-                                className="flex items-start gap-4 break-inside-avoid"
+                                className="flex items-center gap-4 break-inside-avoid"
                               >
-                                <span className="w-[56px] h-[38px] rounded-[6px] border-[1.5px] border-[#CBD5E1] bg-white shrink-0 inline-block mt-0.5" />
-                                <p className="text-[13.5px] text-[#0F172A] leading-[1.55] break-words">
-                                  {ld.text}
-                                </p>
+                                <span className="w-[56px] h-[38px] rounded-[6px] border-[1.5px] border-[#CBD5E1] bg-white shrink-0 inline-block" />
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  {ld.text && (
+                                    <p className="text-[13.5px] text-[#0F172A] leading-[1.55] break-words">
+                                      {ld.text}
+                                    </p>
+                                  )}
+                                  {ld.imageUrl && (
+                                    <img
+                                      src={ld.imageUrl}
+                                      alt={ld.text || 'Hình minh họa'}
+                                      className="w-12 h-12 rounded-[6px] object-cover border border-[#E2E8F0] shrink-0"
+                                    />
+                                  )}
+                                </div>
                               </div>
                             ))}
                           </div>
 
-                          {/* Right Column: Range indicator + Lettered Term Bank (A. B. C. ...) */}
-                          <div className="col-span-4 space-y-3.5">
-                            {orderedTerms.map((termText, tIdx) => (
+                          {/* Right Column: Range indicator + Lettered Term Bank (A. B. C. ... with image) */}
+                          <div className="col-span-5 space-y-3.5">
+                            {orderedTerms.map((termObj, tIdx) => (
                               <div
-                                key={`${tIdx}-${termText}`}
-                                className="flex items-baseline justify-between gap-2 text-[13.5px] leading-[1.45] text-[#0F172A] break-inside-avoid"
+                                key={`${tIdx}-${termObj.text || tIdx}`}
+                                className="flex items-center justify-between gap-2 text-[13.5px] leading-[1.45] text-[#0F172A] break-inside-avoid"
                               >
-                                <div>
-                                  <span className="font-extrabold">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-extrabold shrink-0">
                                     {indexToAlphaLabel(tIdx)}.
-                                  </span>{' '}
-                                  <span>{termText}</span>
+                                  </span>
+                                  {termObj.imageUrl && (
+                                    <img
+                                      src={termObj.imageUrl}
+                                      alt={termObj.text || `Đáp án ${indexToAlphaLabel(tIdx)}`}
+                                      className="w-11 h-11 rounded-[6px] object-cover border border-[#E2E8F0] shrink-0"
+                                    />
+                                  )}
+                                  {termObj.text && (
+                                    <span className="break-words">{termObj.text}</span>
+                                  )}
                                 </div>
                                 {tIdx === 0 && (
                                   <span className="text-[11.5px] font-semibold text-[#64748B] whitespace-nowrap shrink-0">
-                                    {firstIdx}-{lastIdx} of {questions.length}
+                                    {firstIdx}-{lastIdx}/{questions.length}
                                   </span>
                                 )}
                               </div>
@@ -2452,55 +3225,209 @@ export default function TestPage() {
                     })()
                   ) : (
                     <div className="space-y-6">
-                      {group.items.map((q) => (
-                        <div key={q.questionIndex} className="break-inside-avoid space-y-2.5 pb-2">
-                          <div className="flex items-center justify-between text-[12px] font-bold text-[#64748B]">
-                            <span>
-                              {q.displayPromptSide === 'DEFINITION' ? 'Định nghĩa' : 'Thuật ngữ'}
-                            </span>
-                            <span>
-                              {q.questionIndex} of {questions.length}
-                            </span>
-                          </div>
+                      {group.items.map((q) => {
+                        const allCards = setDetail?.cards || [];
+                        const pIsDef = q.displayPromptSide === 'DEFINITION';
+                        const matched = allCards.find((c) => String(c.id) === String(q.cardId));
+                        const cm = parseCardMedia(
+                          matched || {
+                            term: pIsDef ? q.expectedAnswer : q.prompt,
+                            definition: pIsDef ? q.prompt : q.expectedAnswer,
+                            imageUrl: q.imageUrl,
+                          }
+                        );
+                        const rawPImg = pIsDef ? cm.defImageUrl : cm.termImageUrl;
+                        const pHasTxt = pIsDef ? cm.hasDefText : cm.hasTermText;
+                        const pImg = q.uiQuestionType === 'WRITTEN' && pHasTxt ? '' : rawPImg;
+                        const pTxt = pIsDef
+                          ? cm.hasDefText
+                            ? cm.defText
+                            : pImg
+                            ? ''
+                            : q.prompt
+                          : cm.hasTermText
+                          ? cm.termText
+                          : pImg
+                          ? ''
+                          : q.prompt;
 
-                          <p className="text-[14.5px] text-[#0F172A] leading-relaxed">{q.prompt}</p>
+                        const resolveBlankOpt = (optRaw) => {
+                          const norm = (optRaw || '').trim().toLowerCase();
+                          const optCard = allCards.find((c) => {
+                            const m = parseCardMedia(c);
+                            const aRaw = pIsDef ? c.term : c.definition;
+                            const aClean = pIsDef ? m.termText : m.defText;
+                            return (
+                              (aRaw || '').trim().toLowerCase() === norm ||
+                              (aClean || '').trim().toLowerCase() === norm
+                            );
+                          });
+                          if (!optCard) {
+                            return { text: optRaw, imageUrl: '', hasText: Boolean((optRaw || '').trim()) };
+                          }
+                          const m = parseCardMedia(optCard);
+                          const img = pIsDef ? m.termImageUrl : m.defImageUrl;
+                          const hasTxt = pIsDef ? m.hasTermText : m.hasDefText;
+                          const txt = pIsDef
+                            ? hasTxt
+                              ? m.termText
+                              : img
+                              ? ''
+                              : optRaw
+                            : hasTxt
+                            ? m.defText
+                            : img
+                            ? ''
+                            : optRaw;
+                          return { text: txt, imageUrl: img, hasText: hasTxt };
+                        };
 
-                          {q.uiQuestionType === 'MULTIPLE_CHOICE' && (
-                            <div className="space-y-[18px] pt-2">
-                              {(q.options || []).map((opt, optIdx) => (
-                                <div key={optIdx} className="flex items-center gap-2.5">
-                                  <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] shrink-0 inline-block" />
-                                  <span className="text-[14px] font-bold text-[#0F172A]">{opt}</span>
-                                </div>
-                              ))}
+                        return (
+                          <div key={q.questionIndex} className="break-inside-avoid space-y-3 pb-3 border-b border-[#E2E8F0]">
+                            <div className="flex items-center justify-between text-[12px] font-bold text-[#64748B]">
+                              <span>
+                                {q.displayPromptSide === 'DEFINITION' ? 'Định nghĩa' : 'Thuật ngữ'}
+                              </span>
+                              <span>
+                                {q.questionIndex}/{questions.length}
+                              </span>
                             </div>
-                          )}
 
-                          {q.uiQuestionType === 'TRUE_FALSE' && (
-                            <div className="space-y-2 pt-1">
-                              <p className="text-[13.5px] italic text-[#334155]">
-                                → {q.presentedAnswer}
-                              </p>
-                              <div className="flex items-center gap-6 pt-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] inline-block" />
-                                  <span className="text-[14px] font-bold text-[#0F172A]">Đúng</span>
+                            {q.uiQuestionType === 'TRUE_FALSE' ? (() => {
+                              const oppCard = allCards.find(
+                                (c) => String(c.id) === String(q._presentedCardId || q.cardId)
+                              );
+                              const oppMedia = oppCard
+                                ? (() => {
+                                    const m = parseCardMedia(oppCard);
+                                    const img = pIsDef ? m.termImageUrl : m.defImageUrl;
+                                    const hasTxt = pIsDef ? m.hasTermText : m.hasDefText;
+                                    const txt = pIsDef
+                                      ? hasTxt
+                                        ? m.termText
+                                        : img
+                                        ? ''
+                                        : q.presentedAnswer
+                                      : hasTxt
+                                      ? m.defText
+                                      : img
+                                      ? ''
+                                      : q.presentedAnswer;
+                                    return { text: txt, imageUrl: img, hasText: hasTxt };
+                                  })()
+                                : resolveBlankOpt(q.presentedAnswer || '');
+                              return (
+                                <div className="space-y-3 pt-1">
+                                  <div className="grid grid-cols-2 gap-5 rounded-lg border border-[#E2E8F0] p-3.5">
+                                    <div className="space-y-1.5 pr-4 border-r border-[#E2E8F0]">
+                                      <p className="text-[11px] font-bold uppercase text-[#64748B]">
+                                        {pIsDef ? 'Định nghĩa' : 'Thuật ngữ'}
+                                      </p>
+                                      {pHasTxt && (
+                                        <p className="text-[14.5px] text-[#0F172A] leading-relaxed">
+                                          {pTxt}
+                                        </p>
+                                      )}
+                                      {pImg && (
+                                        <img
+                                          src={pImg}
+                                          alt={pTxt || 'Hình minh họa'}
+                                          className="w-[72px] h-[72px] rounded-[6px] object-cover border border-[#E2E8F0]"
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="space-y-1.5 pl-1">
+                                      <p className="text-[11px] font-bold uppercase text-[#64748B]">
+                                        {pIsDef ? 'Thuật ngữ' : 'Định nghĩa'}
+                                      </p>
+                                      {oppMedia.hasText && (
+                                        <p className="text-[14.5px] text-[#0F172A] leading-relaxed">
+                                          {oppMedia.text}
+                                        </p>
+                                      )}
+                                      {oppMedia.imageUrl && (
+                                        <img
+                                          src={oppMedia.imageUrl}
+                                          alt={oppMedia.text || 'Hình minh họa'}
+                                          className="w-[72px] h-[72px] rounded-[6px] object-cover border border-[#E2E8F0]"
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-6 pt-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] inline-block" />
+                                      <span className="text-[14px] font-bold text-[#0F172A]">Đúng</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] inline-block" />
+                                      <span className="text-[14px] font-bold text-[#0F172A]">Sai</span>
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                  <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] inline-block" />
-                                  <span className="text-[14px] font-bold text-[#0F172A]">Sai</span>
-                                </div>
+                              );
+                            })() : pImg && !pHasTxt ? (
+                              <div className="py-1">
+                                <img
+                                  src={pImg}
+                                  alt="Hình minh họa"
+                                  className="w-[96px] h-[96px] rounded-[8px] object-cover border border-[#E2E8F0]"
+                                />
                               </div>
-                            </div>
-                          )}
+                            ) : pImg && pHasTxt ? (
+                              <div className="flex items-center justify-between gap-5">
+                                <p className="text-[14.5px] text-[#0F172A] leading-relaxed flex-1">
+                                  {pTxt}
+                                </p>
+                                <img
+                                  src={pImg}
+                                  alt={pTxt}
+                                  className="w-[84px] h-[84px] rounded-[8px] object-cover border border-[#E2E8F0] shrink-0"
+                                />
+                              </div>
+                            ) : (
+                              <p className="text-[14.5px] text-[#0F172A] leading-relaxed">{pTxt}</p>
+                            )}
 
-                          {q.uiQuestionType === 'WRITTEN' && (
-                            <div className="pt-3">
-                              <div className="border-b border-[#94A3B8] h-6 w-full" />
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                            {q.uiQuestionType === 'MULTIPLE_CHOICE' && (
+                              <div className="grid grid-cols-2 gap-x-6 gap-y-3.5 pt-2">
+                                {(q.options || []).map((opt, optIdx) => {
+                                  const om = resolveBlankOpt(opt);
+                                  return (
+                                    <div key={optIdx} className="flex items-center gap-3">
+                                      <span className="w-4 h-4 rounded-full border-2 border-[#1E293B] shrink-0 inline-block" />
+                                      {om.imageUrl && !om.hasText ? (
+                                        <img
+                                          src={om.imageUrl}
+                                          alt={`Đáp án ${optIdx + 1}`}
+                                          className="w-[64px] h-[64px] rounded-[6px] object-cover border border-[#E2E8F0]"
+                                        />
+                                      ) : om.imageUrl && om.hasText ? (
+                                        <div className="flex items-center gap-2.5">
+                                          <span className="text-[14px] font-bold text-[#0F172A]">{om.text}</span>
+                                          <img
+                                            src={om.imageUrl}
+                                            alt={om.text}
+                                            className="w-[46px] h-[46px] rounded-[6px] object-cover border border-[#E2E8F0] shrink-0"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <span className="text-[14px] font-bold text-[#0F172A]">{om.text || opt}</span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {q.uiQuestionType === 'WRITTEN' && (
+                              <div className="pt-3">
+                                <div className="border-b border-[#94A3B8] h-8 w-full" />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </section>
@@ -2590,10 +3517,12 @@ export default function TestPage() {
           SET UP YOUR TEST (INITIAL) & IN-TEST OPTIONS MODAL (Images 1 & 2)
          ===================================================================== */}
       {setupModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#282E3E]/55 flex items-center justify-center p-4 print:hidden">
+        <div
+          className="fixed inset-0 z-50 bg-[#282E3E]/55 flex justify-center px-4 print:hidden overflow-y-auto backdrop-white-scrollbar items-start py-[64px] sm:py-[80px]"
+        >
           {setupModalMode === 'INITIAL' ? (
-            /* Initial "Thiết lập bài kiểm tra" popup — No internal scrollbar, body scroll locked */
-            <div className="bg-white dark:bg-[#202140] rounded-2xl w-full max-w-[600px] shadow-[0_20px_60px_rgba(15,23,42,0.3)] relative animate-modal-drop-in px-8 sm:px-10 py-7">
+            /* Initial "Thiết lập bài kiểm tra" popup — Native browser-style scrollbar with +25px top/bottom scroll room */
+            <div className="my-auto bg-white dark:bg-[#202140] rounded-2xl w-full max-w-[618px] shadow-[0_20px_60px_rgba(15,23,42,0.3)] relative animate-modal-drop-in px-[30px] sm:px-[38px] py-[45px]">
               {/* Close X */}
               <button
                 type="button"
@@ -2607,13 +3536,13 @@ export default function TestPage() {
                 <X className="w-[22px] h-[22px]" />
               </button>
 
-              {/* Title + Larger Two-tone Test Sheet Icon */}
-              <div className="flex items-start justify-between gap-4 pt-1 pb-6">
-                <div>
-                  <p className="text-[15.5px] font-semibold text-[#282E3E] dark:text-white">
+              {/* Title + Larger Two-tone Test Sheet Icon (+10px gap below heading, +1 size on first text) */}
+              <div className="flex items-start justify-between gap-4 pt-1 pb-[34px]">
+                <div className="pt-[18px]">
+                  <p className="text-[16px] font-semibold text-[#586380] dark:text-[#A8B1D1]">
                     {setDetail?.title || 'Bài kiểm tra'}
                   </p>
-                  <h2 className="text-[28px] sm:text-[30px] font-extrabold text-[#282E3E] dark:text-white mt-1 tracking-[-0.015em]">
+                  <h2 className="font-hurme text-[30px] sm:text-[32px] font-bold text-[#282E3E] dark:text-white mt-1 tracking-[-0.015em]">
                     Thiết lập bài kiểm tra
                   </h2>
                 </div>
@@ -2622,9 +3551,9 @@ export default function TestPage() {
               </div>
 
               {/* Questions Count & Answer With */}
-              <div className="space-y-6 pb-4 border-b border-[#EDEFF4] dark:border-[#2E3856]">
+              <div className="space-y-6 pb-[21px] border-b border-[#EDEFF4] dark:border-[#2E3856]">
                 <div className="flex items-center justify-between gap-4">
-                  <div className="text-[15px] leading-[1.5]">
+                  <div className="text-[15.5px] leading-[1.5]">
                     <span className="font-semibold text-[#282E3E] dark:text-white">
                       Số câu hỏi{' '}
                     </span>
@@ -2643,12 +3572,12 @@ export default function TestPage() {
                         questionCount: e.target.value,
                       }))
                     }
-                    className="w-[84px] h-[46px] px-4 rounded-xl bg-[#F6F7FB] dark:bg-[#131432] border border-transparent focus:border-[#4255FF] outline-none text-[15px] font-semibold text-[#282E3E] dark:text-white text-left"
+                    className="w-[84px] h-[51px] px-4 rounded-[8px] bg-[#F6F7FB] dark:bg-[#131432] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] outline-none text-[15.5px] font-semibold text-[#282E3E] dark:text-white text-left transition-colors"
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
+                  <span className="text-[15.5px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
                     Trả lời bằng
                   </span>
 
@@ -2656,7 +3585,7 @@ export default function TestPage() {
                     <button
                       type="button"
                       onClick={() => setAnswerMenuOpen((p) => !p)}
-                      className="px-4 py-2 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] inline-flex items-center gap-2 text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                      className="px-4 py-2 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] inline-flex items-center gap-2 text-[14.5px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                     >
                       <span>
                         {draftConfig.answerWith === 'BOTH'
@@ -2682,7 +3611,7 @@ export default function TestPage() {
                               setDraftConfig((p) => ({ ...p, answerWith: opt.key }));
                               setAnswerMenuOpen(false);
                             }}
-                            className={`w-full px-4 py-2 text-left text-[14px] font-semibold transition ${
+                            className={`w-full px-4 py-2 text-left text-[14.5px] font-semibold transition ${
                               draftConfig.answerWith === opt.key
                                 ? 'text-[#4255FF] bg-[#F6F7FB] dark:bg-[#272A54]'
                                 : 'text-[#282E3E] dark:text-white hover:bg-[#F6F7FB] dark:hover:bg-[#272A54]'
@@ -2697,8 +3626,8 @@ export default function TestPage() {
                 </div>
               </div>
 
-              {/* 4 Question Format Toggles — Gap from "Trả lời bằng" to "Đúng / Sai" matches "Số câu hỏi" -> "Trả lời bằng" */}
-              <div className="pt-4 pb-5 space-y-6">
+              {/* 4 Question Format Toggles (+3px spacing -> space-y-[30px]) */}
+              <div className="pt-[21px] pb-6 space-y-[30px]">
                 {[
                   { key: 'TRUE_FALSE', label: 'Đúng / Sai' },
                   { key: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm' },
@@ -2706,7 +3635,7 @@ export default function TestPage() {
                   { key: 'WRITTEN', label: 'Tự luận' },
                 ].map((item) => (
                   <div key={item.key} className="flex items-center justify-between gap-4">
-                    <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
+                    <span className="text-[15.5px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
                       {item.label}
                     </span>
                     <ToggleSwitch
@@ -2717,20 +3646,20 @@ export default function TestPage() {
                 ))}
               </div>
 
-              {/* Bottom-right Start test Pill Button */}
+              {/* Bottom-right Start test Pill Button (-3px vertical height) */}
               <div className="pt-2 flex justify-end">
                 <button
                   type="button"
                   onClick={handleStartFromModal}
-                  className="px-6 py-3 rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-[14px] font-semibold transition shadow-sm cursor-pointer"
+                  className="px-7 py-[10.5px] rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-[15px] font-bold transition shadow-sm cursor-pointer"
                 >
                   Bắt đầu làm bài
                 </button>
               </div>
             </div>
           ) : (
-            /* In-Test "Tùy chọn" (Options) Modal — Keeps internal soft scrollbar, locks webpage scroll */
-            <div className="bg-white dark:bg-[#202140] rounded-2xl w-full max-w-[600px] max-h-[88vh] overflow-hidden shadow-[0_20px_60px_rgba(15,23,42,0.3)] relative animate-modal-drop-in flex flex-col">
+            /* In-Test "Tùy chọn" (Options) Modal — Outer browser-style scrollbar + inner soft scrollbar */
+            <div className="my-auto bg-white dark:bg-[#202140] rounded-2xl w-full max-w-[624px] h-[90vh] max-h-[90vh] overflow-hidden shadow-[0_20px_60px_rgba(15,23,42,0.3)] relative animate-modal-drop-in flex flex-col">
               {/* Top-right Close X */}
               <button
                 type="button"
@@ -2741,14 +3670,14 @@ export default function TestPage() {
                 <X className="w-[22px] h-[22px]" />
               </button>
 
-              <div className="overflow-y-auto modal-soft-scrollbar flex-1 px-8 sm:px-10 py-8">
+              <div className="overflow-y-auto modal-soft-scrollbar flex-1 px-[28px] sm:px-[36px] py-8">
                 {/* Heading: Options */}
                 <h2 className="text-[28px] sm:text-[30px] font-extrabold text-[#282E3E] dark:text-white tracking-[-0.015em] pt-1 pb-7">
                   Tùy chọn
                 </h2>
 
                 {/* Block 1: Questions (max N) & Study only starred terms */}
-                <div className="space-y-6 pb-4 border-b border-[#EDEFF4] dark:border-[#2E3856]">
+                <div className="space-y-[27px] pb-[27px] border-b border-[#EDEFF4] dark:border-[#2E3856]">
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-[15px] leading-[1.5]">
                       <span className="font-semibold text-[#282E3E] dark:text-white">
@@ -2769,7 +3698,7 @@ export default function TestPage() {
                           questionCount: e.target.value,
                         }))
                       }
-                      className="w-[84px] h-[46px] px-4 rounded-xl bg-[#F6F7FB] dark:bg-[#131432] border border-transparent focus:border-[#4255FF] outline-none text-[15px] font-semibold text-[#282E3E] dark:text-white text-left"
+                      className="w-[84px] h-[51px] px-4 rounded-[8px] bg-[#F6F7FB] dark:bg-[#131432] border-2 border-transparent hover:border-[#94A1FF] focus:border-[#94A1FF] outline-none text-[15.5px] font-semibold text-[#282E3E] dark:text-white text-left transition-colors"
                     />
                   </div>
 
@@ -2791,9 +3720,9 @@ export default function TestPage() {
                 </div>
 
                 {/* Block 2: 4 Question Types — Balanced divider gap */}
-                <div className="pt-4 pb-6 space-y-6 border-b border-[#EDEFF4] dark:border-[#2E3856]">
+                <div className="pt-[27px] pb-6 space-y-[29px] border-b border-[#EDEFF4] dark:border-[#2E3856]">
                   {[
-                    { key: 'TRUE_FALSE', label: 'Đúng / Sai' },
+                    { key: 'TRUE_FALSE', label: 'Đúng/Sai' },
                     { key: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm' },
                     { key: 'MATCHING', label: 'Ghép thẻ' },
                     { key: 'WRITTEN', label: 'Tự luận' },
@@ -2811,7 +3740,7 @@ export default function TestPage() {
                 </div>
 
                 {/* Block 3: Question format Accordion (View v / Hide ^) */}
-                <div className="py-7 border-b border-[#EDEFF4] dark:border-[#2E3856]">
+                <div className="py-[26px] border-b border-[#EDEFF4] dark:border-[#2E3856]">
                   <button
                     type="button"
                     onClick={() => setQuestionFormatOpen((prev) => !prev)}
@@ -2820,18 +3749,19 @@ export default function TestPage() {
                     <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
                       Định dạng câu hỏi
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-[#4255FF] dark:text-[#8E9BFF]">
+                    <span className="inline-flex items-center gap-1.5 text-[15.5px] font-semibold text-[#4255FF] dark:text-[#8E9BFF]">
                       <span>{questionFormatOpen ? 'Ẩn' : 'Xem'}</span>
                       <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-200 ${
+                        className={`w-[20px] h-[20px] transition-transform duration-200 ${
                           questionFormatOpen ? 'rotate-180' : ''
                         }`}
+                        strokeWidth={2.5}
                       />
                     </span>
                   </button>
 
                   {questionFormatOpen && (
-                    <div className="pt-7 pl-[15px] space-y-7">
+                    <div className="pt-7 pl-[28px] space-y-7">
                       <div className="flex items-center justify-between gap-4">
                         <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
                           Trả lời bằng Thuật ngữ
@@ -2861,31 +3791,32 @@ export default function TestPage() {
                 </div>
 
                 {/* Block 4: Grading options Accordion (View v / Hide ^) */}
-                <div className="py-7">
+                <div className="pt-[31px] pb-[26px]">
                   <button
                     type="button"
                     onClick={() => setGradingOptionsOpen((prev) => !prev)}
                     className="w-full flex items-center justify-between gap-4 text-left cursor-pointer"
                   >
                     <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
-                      Tùy chọn chấm điểm
+                      Tùy chọn sửa sai
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-[#4255FF] dark:text-[#8E9BFF]">
+                    <span className="inline-flex items-center gap-1.5 text-[15.5px] font-semibold text-[#4255FF] dark:text-[#8E9BFF]">
                       <span>{gradingOptionsOpen ? 'Ẩn' : 'Xem'}</span>
                       <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-200 ${
+                        className={`w-[20px] h-[20px] transition-transform duration-200 ${
                           gradingOptionsOpen ? 'rotate-180' : ''
                         }`}
+                        strokeWidth={2.5}
                       />
                     </span>
                   </button>
 
                   {gradingOptionsOpen && (
-                    <div className="pt-7 pl-[15px] space-y-7">
+                    <div className="pt-7 pl-[28px]">
                       <div>
                         <div className="flex items-center justify-between gap-4">
                           <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
-                            Chỉ yêu cầu một đáp án
+                            Chỉ cần 1 đáp án
                           </span>
                           <ToggleSwitch
                             checked={Boolean(draftConfig.requireOneAnswer)}
@@ -2898,30 +3829,9 @@ export default function TestPage() {
                           />
                         </div>
                         <p className="mt-1.5 pr-12 text-[13.5px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-[1.55]">
-                          Đánh dấu câu hỏi là đúng khi cung cấp ít nhất một đáp án. Các đáp án phải
-                          được phân tách bằng dấu gạch chéo ( / ), dấu phẩy ( , ) hoặc dấu chấm phẩy
-                          ( ; ).
-                        </p>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between gap-4">
-                          <span className="text-[15px] font-semibold text-[#282E3E] dark:text-white leading-[1.5]">
-                            Hỗ trợ lỗi chính tả
-                          </span>
-                          <ToggleSwitch
-                            checked={Boolean(draftConfig.typoHelp)}
-                            onChange={() =>
-                              setDraftConfig((prev) => ({
-                                ...prev,
-                                typoHelp: !prev.typoHelp,
-                              }))
-                            }
-                          />
-                        </div>
-                        <p className="mt-1.5 pr-12 text-[13.5px] font-normal text-[#586380] dark:text-[#A8B1D1] leading-[1.55]">
-                          Bỏ qua lỗi gõ phím và các khác biệt nhỏ về chính tả giữa câu trả lời của
-                          bạn và đáp án đúng.
+                          Đánh dấu câu trả lời là chính xác khi cung cấp ít nhất một đáp án đúng. Câu
+                          trả lời phải được phân tách bằng dấu gạch chéo ( / ), dấu phẩy ( , ) hoặc dấu
+                          chấm phẩy ( ; ).
                         </p>
                       </div>
                     </div>
@@ -2929,11 +3839,11 @@ export default function TestPage() {
                 </div>
 
                 {/* Create new test Pill Button */}
-                <div className="pt-2 flex justify-end">
+                <div className="pt-2 flex justify-end mr-[-10px]">
                   <button
                     type="button"
                     onClick={handleStartFromModal}
-                    className="px-6 py-3 rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-[14px] font-semibold transition shadow-sm cursor-pointer"
+                    className="px-6 py-[10.5px] rounded-full bg-[#4255FF] hover:bg-[#3445E0] text-white text-[14px] font-semibold transition shadow-sm cursor-pointer"
                   >
                     Tạo bài kiểm tra mới
                   </button>
@@ -2952,7 +3862,7 @@ export default function TestPage() {
                   <button
                     type="button"
                     onClick={() => setSetupModalOpen(false)}
-                    className="px-5 py-2.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                    className="mr-[-10px] px-5 py-2.5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-[14px] font-semibold text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                   >
                     Hủy
                   </button>
@@ -2970,6 +3880,37 @@ export default function TestPage() {
         setTitle={setDetail?.title || ''}
         cards={setDetail?.cards || []}
       />
+
+      {/* Smooth Zoom-from-Thumbnail Image Lightbox */}
+      {zoomPreview.open &&
+        zoomPreview.src &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={closeImageZoom}
+            className={`fixed inset-0 z-[95] bg-[#1A1D28]/65 flex items-center justify-center p-6 cursor-zoom-out transition-opacity duration-200 ${
+              zoomPreview.expanded ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div
+              onClick={closeImageZoom}
+              style={{
+                transform: zoomPreview.expanded
+                  ? 'translate3d(0, 0, 0) scale(1)'
+                  : zoomPreview.fromTransform,
+                transition: 'transform 260ms cubic-bezier(0.2, 0.85, 0.25, 1)',
+              }}
+              className="w-[min(1020px,86vw)] aspect-[16/10] max-h-[80vh] rounded-[12px] overflow-hidden bg-white shadow-[0_24px_64px_rgba(15,23,42,0.45)] will-change-transform"
+            >
+              <img
+                src={zoomPreview.src}
+                alt={zoomPreview.alt}
+                className="w-full h-full object-cover select-none"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

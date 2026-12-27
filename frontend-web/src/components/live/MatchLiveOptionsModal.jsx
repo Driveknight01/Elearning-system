@@ -136,15 +136,15 @@ export default function MatchLiveOptionsModal({
                 role="switch"
                 aria-checked={Boolean(draft.hiddenCards)}
                 onClick={() => setDraft((prev) => ({ ...prev, hiddenCards: !prev.hiddenCards }))}
-                className={`relative w-[42px] h-[18px] rounded-full transition-colors cursor-pointer shrink-0 ${
-                  draft.hiddenCards ? 'bg-[#C7CEFF]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
+                className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+                  draft.hiddenCards ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                 }`}
               >
                 <span
-                  className={`absolute top-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full shadow-md transition-all ${
+                  className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
                     draft.hiddenCards
-                      ? 'left-[20px] bg-[#4255FF]'
-                      : 'left-[-2px] bg-white dark:bg-[#9AA3BE] border border-[#D9DDE8] dark:border-[#3A466B]'
+                      ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                      : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
                   }`}
                 />
               </button>
@@ -232,15 +232,15 @@ export default function MatchLiveOptionsModal({
                 role="switch"
                 aria-checked={Boolean(draft.playerAudio)}
                 onClick={() => setDraft((prev) => ({ ...prev, playerAudio: !prev.playerAudio }))}
-                className={`relative w-[42px] h-[18px] rounded-full transition-colors cursor-pointer shrink-0 ${
-                  draft.playerAudio ? 'bg-[#C7CEFF]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
+                className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+                  draft.playerAudio ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                 }`}
               >
                 <span
-                  className={`absolute top-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full shadow-md transition-all ${
+                  className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
                     draft.playerAudio
-                      ? 'left-[20px] bg-[#4255FF]'
-                      : 'left-[-2px] bg-white dark:bg-[#9AA3BE] border border-[#D9DDE8] dark:border-[#3A466B]'
+                      ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                      : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
                   }`}
                 />
               </button>

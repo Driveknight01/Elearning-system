@@ -28,14 +28,22 @@ import {
   SidebarFlashcardsIcon,
   SidebarGamesIcon,
   SidebarLiveIcon,
+  SidebarAssignActivityIcon,
+  SidebarClassUsersIcon,
 } from './SidebarIcons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useThemeStore } from '../../store/useThemeStore';
 import { useFolderStore } from '../../store/useFolderStore';
+import { useClassStore } from '../../store/useClassStore';
 import UserAvatar from '../common/UserAvatar';
 import FolderModal from '../library/FolderModal';
+import CreateClassModal from '../teacher/CreateClassModal';
 import JoinLiveModal from '../live/JoinLiveModal';
+import NotificationPopover from './NotificationPopover';
 import smartflashLogo from '../../assets/smartflash-logo.png';
+import menuMoonIcon from '../../assets/icons/menu-moon.png';
+import menuTrophyIcon from '../../assets/icons/menu-trophy.png';
+import menuSettingsIcon from '../../assets/icons/menu-settings.png';
 
 export default function MainLayout({
   children,
@@ -48,6 +56,7 @@ export default function MainLayout({
   const { isAuthenticated, user, logout } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   const { folders, fetchFolders, resetFolders } = useFolderStore();
+  const { classes, loadClasses, resetClasses, addClass } = useClassStore();
   const isDark = theme === 'dark';
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultCollapsed);
@@ -56,14 +65,19 @@ export default function MainLayout({
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(4);
+  const [notifAnchorRect, setNotifAnchorRect] = useState(null);
   const [sidebarFolderModalOpen, setSidebarFolderModalOpen] = useState(false);
+  const [createClassModalOpen, setCreateClassModalOpen] = useState(false);
   const [joinLiveModalOpen, setJoinLiveModalOpen] = useState(false);
 
   const createMenuRef = useRef(null);
   const accountMenuRef = useRef(null);
+  const notifBtnRef = useRef(null);
   const searchInputRef = useRef(null);
 
   const role = isAuthenticated ? user?.role || 'USER' : 'GUEST';
+  const isTeacher = role === 'TEACHER';
   const profilePath = user?.username ? `/users/${user.username}` : '/login';
 
   useEffect(() => {
@@ -76,10 +90,14 @@ export default function MainLayout({
   useEffect(() => {
     if (isAuthenticated) {
       fetchFolders();
+      if (user?.id) {
+        loadClasses(user.id);
+      }
     } else {
       resetFolders();
+      resetClasses();
     }
-  }, [isAuthenticated, fetchFolders, resetFolders]);
+  }, [isAuthenticated, user?.id, fetchFolders, resetFolders, loadClasses, resetClasses]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -143,7 +161,7 @@ export default function MainLayout({
       label: 'Thư viện của bạn',
       icon: SidebarLibraryIcon,
     },
-    ...(isAuthenticated
+    ...(isAuthenticated && !isTeacher
       ? [{ to: '/study-groups', label: 'Nhóm học', icon: SidebarStudyGroupsIcon }]
       : []),
   ];
@@ -151,16 +169,16 @@ export default function MainLayout({
   const startHereItems = [
     { to: '/explore?mode=test', label: 'Bài thi', icon: SidebarExamsIcon },
     {
-      to: '/sets/create',
+      to: '/library?tab=sets',
       label: 'Thẻ ghi nhớ',
       icon: SidebarFlashcardsIcon,
-      iconClassName: 'w-[26px] h-[26px]',
+      activeClassName:
+        'bg-[#E5F5FB] text-[#0077A8] dark:bg-[#133A4A] dark:text-[#7CD4F2]',
     },
     {
       to: '/games',
       label: 'Trò chơi',
       icon: SidebarGamesIcon,
-      iconClassName: 'w-[26px] h-[26px]',
     },
   ];
 
@@ -181,8 +199,11 @@ export default function MainLayout({
       : []),
   ];
 
-  // Button height 39px (+1px from 38px) & fixed left icon slot (w-10) so icons never shift when expanding
-  const renderFixedRailItem = ({ to, label, icon: Icon, iconClassName, end }, collapsed) => (
+  // Button height 40px (8+24+8 icon / 11+18+11 text), icon 24x24 at left 8px, text at left 48px
+  const renderFixedRailItem = (
+    { to, label, icon: Icon, iconClassName, activeClassName, end },
+    collapsed
+  ) => (
     <NavLink
       key={label}
       to={to}
@@ -192,19 +213,20 @@ export default function MainLayout({
         const active =
           isActive &&
           !(to.includes('?') && `${location.pathname}${location.search}` !== to);
-        return `group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors duration-200 ease-out ${
+        return `group flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors duration-200 ease-out ${
           active
-            ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
+            ? activeClassName ||
+              'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
             : 'text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white'
         }`;
       }}
     >
-      <span className="w-10 h-[39px] shrink-0 flex items-center justify-center">
+      <span className="w-10 h-10 shrink-0 flex items-center justify-center">
         <Icon className={iconClassName || 'w-6 h-6'} />
       </span>
       <span
         className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
-          collapsed ? 'w-0 opacity-0' : 'pl-0.5 pr-3 opacity-100'
+          collapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
         }`}
       >
         {label}
@@ -221,21 +243,48 @@ export default function MainLayout({
         key={folder.id}
         to={`/folders/${folder.id}`}
         title={folder.name}
-        className={`group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 transition-colors duration-200 ease-out ${
+        className={`group flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors duration-200 ease-out ${
           isActive
             ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
             : 'text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white'
         }`}
       >
-        <span className="w-10 h-[39px] shrink-0 flex items-center justify-center">
+        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
           <SidebarFolderIcon className="w-6 h-6" />
         </span>
         <span
           className={`min-w-0 truncate transition-all duration-200 ${
-            collapsed ? 'w-0 opacity-0' : 'flex-1 pl-0.5 pr-3 opacity-100'
+            collapsed ? 'w-0 opacity-0' : 'flex-1 pl-2 pr-3 opacity-100'
           }`}
         >
           {folder.name}
+        </span>
+      </Link>
+    );
+  };
+
+  const renderSidebarClassItem = (cls, collapsed) => {
+    const isActive = location.pathname === `/classes/${cls.id}`;
+    return (
+      <Link
+        key={cls.id}
+        to={`/classes/${cls.id}`}
+        title={cls.name}
+        className={`font-hurme group flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors duration-200 ease-out ${
+          isActive
+            ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
+            : 'text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#202140]'
+        }`}
+      >
+        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+          <SidebarClassUsersIcon className="w-6 h-6" />
+        </span>
+        <span
+          className={`min-w-0 truncate transition-all duration-200 ${
+            collapsed ? 'w-0 opacity-0' : 'flex-1 pl-2 pr-3 opacity-100'
+          }`}
+        >
+          {cls.name}
         </span>
       </Link>
     );
@@ -266,14 +315,14 @@ export default function MainLayout({
             <Menu className="w-6 h-6" strokeWidth={1.9} />
           </button>
 
-          <Link to="/" className="flex items-center gap-2 group" aria-label="ELearner Trang chủ">
+          <Link to="/" className="flex items-center gap-2 group" aria-label="ELearnX Trang chủ">
             <img
               src={smartflashLogo}
-              alt="ELearner"
+              alt="ELearnX"
               className="w-8 h-8 rounded-lg object-contain group-hover:scale-105 transition-transform"
             />
             <span className="text-[21px] leading-none font-semibold tracking-[-0.01em] text-[#282E3E] dark:text-white hidden sm:inline">
-              ELearner
+              ELearnX
             </span>
           </Link>
         </div>
@@ -326,42 +375,91 @@ export default function MainLayout({
                 {createMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2.5 w-[210px] bg-white dark:bg-[#0A082D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_8px_28px_rgba(40,46,62,0.12)] py-2 z-50"
+                    className="font-hurme absolute right-0 mt-2 w-[210px] bg-white dark:bg-[#0A082D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_8px_28px_rgba(40,46,62,0.12)] overflow-hidden py-2 z-50"
                   >
-                    <Link
-                      to="/sets/create"
-                      role="menuitem"
-                      className="flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-                    >
-                      <span className="w-7 h-7 shrink-0 flex items-center justify-center">
-                        <SidebarFlashcardsIcon className="w-[25px] h-[25px]" />
-                      </span>
-                      <span>Học phần</span>
-                    </Link>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setCreateMenuOpen(false);
-                        handleOpenNewFolder();
-                      }}
-                      className="w-full flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-                    >
-                      <span className="w-7 h-7 shrink-0 flex items-center justify-center">
-                        <SidebarFolderIcon className="w-[23px] h-[23px]" />
-                      </span>
-                      <span>Thư mục</span>
-                    </button>
-                    <Link
-                      to="/study-groups?create=1"
-                      role="menuitem"
-                      className="flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-                    >
-                      <span className="w-7 h-7 shrink-0 flex items-center justify-center">
-                        <SidebarStudyGroupsIcon className="w-[23px] h-[23px]" />
-                      </span>
-                      <span>Nhóm học</span>
-                    </Link>
+                    {isTeacher ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCreateMenuOpen(false);
+                            setCreateClassModalOpen(true);
+                          }}
+                          className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <SidebarClassUsersIcon className="w-6 h-6 shrink-0" />
+                          <span>Lớp</span>
+                        </button>
+                        <Link
+                          to="/teacher?action=assign"
+                          role="menuitem"
+                          onClick={() => setCreateMenuOpen(false)}
+                          className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <SidebarAssignActivityIcon className="w-6 h-6 shrink-0" />
+                          <span>Hoạt động</span>
+                        </Link>
+                        <Link
+                          to="/sets/create?new=1"
+                          role="menuitem"
+                          onClick={() => setCreateMenuOpen(false)}
+                          className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <SidebarFlashcardsIcon className="w-6 h-6 shrink-0" />
+                          <span>Học phần</span>
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCreateMenuOpen(false);
+                            handleOpenNewFolder();
+                          }}
+                          className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <SidebarFolderIcon className="w-6 h-6 shrink-0" />
+                          <span>Thư mục</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <Link
+                          to="/sets/create"
+                          role="menuitem"
+                          className="flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <span className="w-7 h-7 shrink-0 flex items-center justify-center">
+                            <SidebarFlashcardsIcon className="w-[25px] h-[25px]" />
+                          </span>
+                          <span>Học phần</span>
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCreateMenuOpen(false);
+                            handleOpenNewFolder();
+                          }}
+                          className="w-full flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <span className="w-7 h-7 shrink-0 flex items-center justify-center">
+                            <SidebarFolderIcon className="w-[23px] h-[23px]" />
+                          </span>
+                          <span>Thư mục</span>
+                        </button>
+                        <Link
+                          to="/study-groups?create=1"
+                          role="menuitem"
+                          className="flex items-center gap-3.5 pl-[18px] pr-4 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
+                        >
+                          <span className="w-7 h-7 shrink-0 flex items-center justify-center">
+                            <SidebarStudyGroupsIcon className="w-[23px] h-[23px]" />
+                          </span>
+                          <span>Nhóm học</span>
+                        </Link>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -388,24 +486,24 @@ export default function MainLayout({
                 {accountMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2.5 w-[270px] bg-white dark:bg-[#0A082D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_8px_30px_rgba(40,46,62,0.12)] overflow-hidden z-50"
+                    className="font-hurme absolute right-0 mt-2.5 w-[296px] bg-white dark:bg-[#0A082D] rounded-2xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_8px_30px_rgba(40,46,62,0.12)] overflow-hidden z-50"
                   >
                     <Link
                       to={profilePath}
-                      className="pl-[22px] pr-5 py-4 flex items-center gap-3.5 border-b border-[#EDEFF4] dark:border-[#2E3856] hover:bg-[#F6F7FB] dark:hover:bg-[#202140] transition-colors"
+                      className="pl-[24px] pr-[24px] pt-[16px] pb-[12px] flex items-center gap-[12px] border-b border-[#EDEFF4] dark:border-[#2E3856] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                     >
                       <UserAvatar
                         src={user.avatarUrl}
                         fullName={user.fullName}
                         username={user.username}
                         size="md"
-                        className="!w-12 !h-12 !border-0"
+                        className="!w-[64px] !h-[64px] !border-0 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#282E3E] dark:text-white truncate">
+                        <p className="text-[15px] font-semibold leading-[20px] text-[#282E3E] dark:text-white truncate">
                           {user.username || user.fullName}
                         </p>
-                        <p className="text-[13px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] dark:text-[#A8B1D1] truncate mt-0.5">
+                        <p className="text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] truncate mt-0.5">
                           {user.email || `@${user.username}`}
                         </p>
                       </div>
@@ -413,19 +511,29 @@ export default function MainLayout({
 
                     <div className="py-2 border-b border-[#EDEFF4] dark:border-[#2E3856]">
                       <Link
-                        to={`${profilePath}?tab=achievements`}
+                        to="/achievements"
                         role="menuitem"
-                        className="flex items-center gap-3.5 pl-[22px] pr-5 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
-                        <Trophy className="w-5 h-5 shrink-0" strokeWidth={1.85} />
+                        <img
+                          src={menuTrophyIcon}
+                          alt=""
+                          aria-hidden="true"
+                          className="w-6 h-6 shrink-0 object-contain dark:brightness-150"
+                        />
                         <span>Thành tựu</span>
                       </Link>
                       <Link
                         to="/settings"
                         role="menuitem"
-                        className="flex items-center gap-3.5 pl-[22px] pr-5 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
-                        <Settings className="w-5 h-5 shrink-0" strokeWidth={1.85} />
+                        <img
+                          src={menuSettingsIcon}
+                          alt=""
+                          aria-hidden="true"
+                          className="w-6 h-6 shrink-0 object-contain dark:brightness-150"
+                        />
                         <span>Cài đặt</span>
                       </Link>
                       <button
@@ -433,14 +541,19 @@ export default function MainLayout({
                         onClick={toggleTheme}
                         role="menuitemcheckbox"
                         aria-checked={isDark}
-                        className="w-full flex items-center gap-3.5 pl-[22px] pr-5 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
                         {isDark ? (
-                          <Sun className="w-5 h-5 shrink-0 text-[#FFCD1F]" strokeWidth={1.85} />
+                          <Sun className="w-6 h-6 shrink-0 text-[#FFCD1F]" strokeWidth={1.9} />
                         ) : (
-                          <Moon className="w-5 h-5 shrink-0" strokeWidth={1.85} />
+                          <img
+                            src={menuMoonIcon}
+                            alt=""
+                            aria-hidden="true"
+                            className="w-6 h-6 shrink-0 object-contain"
+                          />
                         )}
-                        <span>{isDark ? 'Chế độ sáng' : 'Chế độ tối'}</span>
+                        <span>{isDark ? 'Sáng' : 'Tối'}</span>
                       </button>
                     </div>
 
@@ -449,9 +562,9 @@ export default function MainLayout({
                         <Link
                           to="/admin"
                           role="menuitem"
-                          className="flex items-center gap-3.5 pl-[22px] pr-5 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                          className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center gap-4 text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                         >
-                          <ShieldCheck className="w-5 h-5 shrink-0" strokeWidth={1.85} />
+                          <ShieldCheck className="w-6 h-6 shrink-0" strokeWidth={1.9} />
                           <span>Cổng Quản trị Admin</span>
                         </Link>
                       </div>
@@ -462,7 +575,7 @@ export default function MainLayout({
                         type="button"
                         onClick={handleLogout}
                         role="menuitem"
-                        className="w-full flex items-center pl-[22px] pr-5 h-[42px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
                         <span>Đăng xuất</span>
                       </button>
@@ -472,16 +585,16 @@ export default function MainLayout({
                       <Link
                         to={`${profilePath}?tab=settings`}
                         role="menuitem"
-                        className="flex items-center pl-[22px] pr-5 h-[40px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
                         <span>Quyền riêng tư</span>
                       </Link>
                       <Link
                         to="/settings"
                         role="menuitem"
-                        className="flex items-center pl-[22px] pr-5 h-[40px] text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                        className="font-hurme w-full h-[40px] py-[8px] px-[24px] flex items-center text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#EDEFF4] dark:hover:bg-[#2E3856] transition-colors"
                       >
-                        <span>Trợ giúp và phản hồi</span>
+                        <span>Giúp đỡ và phản hồi</span>
                       </Link>
                     </div>
                   </div>
@@ -512,138 +625,239 @@ export default function MainLayout({
         {/* Desktop Sidebar */}
         {!hideSidebar && (
           <aside
-            className={`hidden lg:flex flex-col bg-white dark:bg-[#0A082D] sticky top-16 h-[calc(100vh-4rem)] shrink-0 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-3 py-3 transition-[width,background-color,border-color,color] duration-200 ease-out ${
-              sidebarCollapsed ? 'w-[64px]' : 'w-[233px]'
+            className={`font-hurme hidden lg:flex flex-col bg-white dark:bg-[#0A082D] sticky top-16 h-[calc(100vh-4rem)] shrink-0 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pl-3 pt-4 pb-3 transition-[width,padding,background-color,border-color,color] duration-200 ease-out ${
+              sidebarCollapsed ? 'w-[64px] pr-3' : 'w-[236px] pr-6'
             }`}
           >
           {/* Primary Nav */}
-          <nav className="space-y-1.5">
+          <nav className="space-y-1">
             {primaryNavItems.map((item) => renderFixedRailItem(item, sidebarCollapsed))}
 
             {isAuthenticated && (
               <div className="relative">
                 <button
+                  ref={notifBtnRef}
+                  data-notif-toggle="true"
                   type="button"
-                  onClick={() => setNotifOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (notifBtnRef.current) {
+                      setNotifAnchorRect(notifBtnRef.current.getBoundingClientRect());
+                    }
+                    setNotifOpen((prev) => !prev);
+                  }}
                   title={sidebarCollapsed ? 'Thông báo' : undefined}
-                  className="w-full flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                  className={`font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors cursor-pointer ${
+                    notifOpen
+                      ? 'bg-[#EDEFFF] text-[#4255FF] dark:bg-[#2E3856] dark:text-white'
+                      : 'text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white'
+                  }`}
                 >
-                  <span className="w-10 h-[39px] shrink-0 flex items-center justify-center">
+                  <span className="relative w-10 h-10 shrink-0 flex items-center justify-center">
                     <SidebarBellIcon className="w-6 h-6" />
+                    {unreadNotifCount > 0 && (
+                      <span className="absolute top-[7px] right-[7px] w-[8px] h-[8px] rounded-full bg-[#EF4444] ring-2 ring-white dark:ring-[#0A082D]" />
+                    )}
                   </span>
                   <span
                     className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
-                      sidebarCollapsed ? 'w-0 opacity-0' : 'pl-0.5 pr-3 opacity-100'
+                      sidebarCollapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
                     }`}
                   >
                     Thông báo
                   </span>
                 </button>
 
-                {notifOpen && (
-                  <div className="mt-1 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] text-xs text-[#586380] dark:text-[#A8B1D1]">
-                    {sidebarCollapsed
-                      ? 'Chưa có thông báo mới.'
-                      : 'Chào mừng bạn trở lại! Hiện chưa có thông báo mới.'}
-                  </div>
-                )}
+                <NotificationPopover
+                  open={notifOpen}
+                  anchorRect={notifAnchorRect}
+                  onClose={() => setNotifOpen(false)}
+                  onUnreadCountChange={setUnreadNotifCount}
+                />
               </div>
             )}
           </nav>
 
           {/* Divider */}
-          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+          <div
+            className={`${
+              isTeacher ? 'my-6' : 'my-4'
+            } border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out`}
+          />
 
-          {/* "Bắt đầu tại đây" — expands downward & pushes items below */}
-          <div>
-            <div
-              className={`overflow-hidden transition-all duration-200 ease-out ${
-                sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3.5'
-              }`}
-            >
-              <p className="px-2.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
-                Bắt đầu tại đây
-              </p>
-            </div>
-
-            <nav className="space-y-1.5">
-              {startHereItems.map((item) => renderFixedRailItem(item, sidebarCollapsed))}
-              
-              {/* Nút Tham gia phòng Live ngay dưới Trò chơi */}
-              <button
-                type="button"
-                onClick={() => navigate('/live/join')}
-                title={sidebarCollapsed ? 'Tham gia Live' : undefined}
-                className="w-full group flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-              >
-                <span className="w-10 h-[39px] shrink-0 flex items-center justify-center text-[#586380] group-hover:text-[#4255FF] dark:text-[#A8B1D1] dark:group-hover:text-white transition-colors">
-                  <SidebarLiveIcon className="w-[22px] h-[22px]" />
-                </span>
-                <span
-                  className={`whitespace-nowrap overflow-hidden transition-all duration-200 text-left ${
-                    sidebarCollapsed ? 'w-0 opacity-0' : 'pl-0.5 pr-3 opacity-100'
+          {isTeacher ? (
+            <>
+              {/* "Lớp học của bạn" (Teacher) */}
+              <div>
+                <div
+                  className={`overflow-hidden transition-all duration-200 ease-out ${
+                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3'
                   }`}
                 >
-                  Tham gia Live
-                </span>
-              </button>
-            </nav>
-          </div>
+                  <p className="px-2 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
+                    Lớp học của bạn
+                  </p>
+                </div>
 
-          {/* Divider */}
-          <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+                <nav className="space-y-1">
+                  {classes.map((cls) => renderSidebarClassItem(cls, sidebarCollapsed))}
 
-          {/* "Thư mục của bạn" */}
-          <div>
-            <div
-              className={`overflow-hidden transition-all duration-200 ease-out ${
-                sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3.5'
-              }`}
-            >
-              <p className="px-2.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
-                Thư mục của bạn
-              </p>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreateClassModalOpen(true)}
+                    title={sidebarCollapsed ? 'Lớp học mới' : undefined}
+                    className="font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#202140] transition-colors"
+                  >
+                    <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                      <Plus className="w-6 h-6" strokeWidth={1.85} />
+                    </span>
+                    <span
+                      className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                        sidebarCollapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
+                      }`}
+                    >
+                      Lớp học mới
+                    </span>
+                  </button>
+                </nav>
+              </div>
 
-            <nav className="space-y-1.5">
-              {isAuthenticated &&
-                folders.map((folder) => renderSidebarFolderItem(folder, sidebarCollapsed))}
+              {/* Divider */}
+              <div className="my-6 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
 
-              <button
-                type="button"
-                onClick={handleOpenNewFolder}
-                title={sidebarCollapsed ? 'Thư mục mới' : undefined}
-                className="w-full flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-              >
-                <span className="w-10 h-[39px] shrink-0 flex items-center justify-center">
-                  <Plus className="w-6 h-6" strokeWidth={1.85} />
-                </span>
-                <span
-                  className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
-                    sidebarCollapsed ? 'w-0 opacity-0' : 'pl-0.5 pr-3 opacity-100'
+              {/* "Công cụ giáo viên" (Teacher) */}
+              <div>
+                <div
+                  className={`overflow-hidden transition-all duration-200 ease-out ${
+                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3'
                   }`}
                 >
-                  Thư mục mới
-                </span>
-              </button>
-            </nav>
-          </div>
+                  <p className="px-2 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
+                    Công cụ giáo viên
+                  </p>
+                </div>
+
+                <nav className="space-y-1">
+                  <NavLink
+                    to="/teacher?action=assign"
+                    title={sidebarCollapsed ? 'Chỉ định hoạt động' : undefined}
+                    className={({ isActive }) => {
+                      const active =
+                        isActive && location.search.includes('action=assign');
+                      return `font-hurme group flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors duration-200 ease-out ${
+                        active
+                          ? 'bg-[#E6F9F0] text-[#0F7B4E] dark:bg-[#12382B] dark:text-[#5CE0A8]'
+                          : 'text-[#586380] hover:bg-[#E6F9F0] hover:text-[#0F7B4E] dark:text-[#A8B1D1] dark:hover:bg-[#12382B] dark:hover:text-[#5CE0A8]'
+                      }`;
+                    }}
+                  >
+                    <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                      <SidebarAssignActivityIcon className="w-6 h-6" />
+                    </span>
+                    <span
+                      className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                        sidebarCollapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
+                      }`}
+                    >
+                      Chỉ định hoạt động
+                    </span>
+                  </NavLink>
+                </nav>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* "Bắt đầu tại đây" — expands downward & pushes items below */}
+              <div>
+                <div
+                  className={`overflow-hidden transition-all duration-200 ease-out ${
+                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3'
+                  }`}
+                >
+                  <p className="px-2 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
+                    Bắt đầu tại đây
+                  </p>
+                </div>
+
+                <nav className="space-y-1">
+                  {startHereItems.map((item) => renderFixedRailItem(item, sidebarCollapsed))}
+
+                  {/* Nút Tham gia phòng Live ngay dưới Trò chơi */}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/live/join')}
+                    title={sidebarCollapsed ? 'Tham gia Live' : undefined}
+                    className="font-hurme w-full group flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                  >
+                    <span className="w-10 h-10 shrink-0 flex items-center justify-center text-[#586380] group-hover:text-[#4255FF] dark:text-[#A8B1D1] dark:group-hover:text-white transition-colors">
+                      <SidebarLiveIcon className="w-6 h-6" />
+                    </span>
+                    <span
+                      className={`whitespace-nowrap overflow-hidden transition-all duration-200 text-left ${
+                        sidebarCollapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
+                      }`}
+                    >
+                      Tham gia Live
+                    </span>
+                  </button>
+                </nav>
+              </div>
+
+              {/* Divider */}
+              <div className="my-4 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+
+              {/* "Thư mục của bạn" */}
+              <div>
+                <div
+                  className={`overflow-hidden transition-all duration-200 ease-out ${
+                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3'
+                  }`}
+                >
+                  <p className="px-2 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
+                    Thư mục của bạn
+                  </p>
+                </div>
+
+                <nav className="space-y-1">
+                  {isAuthenticated &&
+                    folders.map((folder) => renderSidebarFolderItem(folder, sidebarCollapsed))}
+
+                  <button
+                    type="button"
+                    onClick={handleOpenNewFolder}
+                    title={sidebarCollapsed ? 'Thư mục mới' : undefined}
+                    className="font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                  >
+                    <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                      <Plus className="w-6 h-6" strokeWidth={1.85} />
+                    </span>
+                    <span
+                      className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                        sidebarCollapsed ? 'w-0 opacity-0' : 'pl-2 pr-3 opacity-100'
+                      }`}
+                    >
+                      Thư mục mới
+                    </span>
+                  </button>
+                </nav>
+              </div>
+            </>
+          )}
 
           {/* Admin shortcut if applicable */}
           {workspaceItems.length > 0 && (
             <>
-              <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+              <div className="my-4 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
               <div>
                 <div
                   className={`overflow-hidden transition-all duration-200 ease-out ${
-                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3.5'
+                    sidebarCollapsed ? 'max-h-0 opacity-0 mb-0' : 'max-h-8 opacity-100 mb-3'
                   }`}
                 >
-                  <p className="px-2.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
+                  <p className="px-2 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] whitespace-nowrap">
                     Quản trị
                   </p>
                 </div>
-                <nav className="space-y-1.5">
+                <nav className="space-y-1">
                   {workspaceItems.map((item) => renderFixedRailItem(item, sidebarCollapsed))}
                 </nav>
               </div>
@@ -664,7 +878,7 @@ export default function MainLayout({
             onClick={() => setMobileDrawerOpen(false)}
           />
           <aside
-            className={`relative w-[245px] max-w-[82vw] bg-white dark:bg-[#0A082D] h-full shadow-2xl flex flex-col justify-between p-3 z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transform transition-[transform,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`font-hurme relative w-[236px] max-w-[82vw] bg-white dark:bg-[#0A082D] h-full shadow-2xl flex flex-col justify-between pl-3 pr-6 pt-4 pb-3 z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transform transition-[transform,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
           >
@@ -673,11 +887,11 @@ export default function MainLayout({
                   <Link to="/" className="flex items-center gap-2">
                     <img
                       src={smartflashLogo}
-                      alt="ELearner"
+                      alt="ELearnX"
                       className="w-7 h-7 rounded-lg object-contain"
                     />
                     <span className="text-[19px] leading-none font-semibold tracking-[-0.01em] text-[#282E3E] dark:text-white">
-                      ELearner
+                      ELearnX
                     </span>
                   </Link>
                   <button
@@ -689,56 +903,113 @@ export default function MainLayout({
                   </button>
                 </div>
 
-                <nav className="space-y-1.5">
+                <nav className="space-y-1">
                   {primaryNavItems.map((item) => renderFixedRailItem(item, false))}
                 </nav>
 
-                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
-                <p className="px-2.5 mb-3.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1]">
-                  Bắt đầu tại đây
-                </p>
-                <nav className="space-y-1.5">
-                  {startHereItems.map((item) => renderFixedRailItem(item, false))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileDrawerOpen(false);
-                      navigate('/live/join');
-                    }}
-                    className="w-full flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
-                  >
-                    <span className="w-10 h-[39px] shrink-0 flex items-center justify-center text-[#586380] hover:text-[#4255FF] dark:text-[#A8B1D1] dark:hover:text-white">
-                      <SidebarLiveIcon className="w-[22px] h-[22px]" />
-                    </span>
-                    <span className="pl-0.5 pr-3">
-                      Tham gia Live
-                    </span>
-                  </button>
-                </nav>
+                <div
+                  className={`${
+                    isTeacher ? 'my-6' : 'my-4'
+                  } border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out`}
+                />
 
-                <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
-                <p className="px-2.5 mb-3.5 text-[14px] font-semibold tracking-[-0.01em] text-[#586380] dark:text-[#A8B1D1]">
-                  Thư mục của bạn
-                </p>
-                <nav className="space-y-1.5">
-                  {isAuthenticated &&
-                    folders.map((folder) => renderSidebarFolderItem(folder, false))}
-                  <button
-                    type="button"
-                    onClick={handleOpenNewFolder}
-                    className="w-full flex items-center h-[39px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-5 text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#202140]"
-                  >
-                    <span className="w-10 h-[39px] shrink-0 flex items-center justify-center">
-                      <Plus className="w-6 h-6" strokeWidth={1.85} />
-                    </span>
-                    <span className="pl-0.5 pr-3">Thư mục mới</span>
-                  </button>
-                </nav>
+                {isTeacher ? (
+                  <>
+                    <p className="px-2 mb-3 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Lớp học của bạn
+                    </p>
+                    <nav className="space-y-1">
+                      {classes.map((cls) => renderSidebarClassItem(cls, false))}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileDrawerOpen(false);
+                          setCreateClassModalOpen(true);
+                        }}
+                        className="font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#202140]"
+                      >
+                        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                          <Plus className="w-6 h-6" strokeWidth={1.85} />
+                        </span>
+                        <span className="pl-2 pr-3">Lớp học mới</span>
+                      </button>
+                    </nav>
+
+                    <div className="my-6 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+                    <p className="px-2 mb-3 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Công cụ giáo viên
+                    </p>
+                    <nav className="space-y-1">
+                      <NavLink
+                        to="/teacher?action=assign"
+                        onClick={() => setMobileDrawerOpen(false)}
+                        className={({ isActive }) => {
+                          const active =
+                            isActive && location.search.includes('action=assign');
+                          return `font-hurme flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] transition-colors ${
+                            active
+                              ? 'bg-[#E6F9F0] text-[#0F7B4E] dark:bg-[#12382B] dark:text-[#5CE0A8]'
+                              : 'text-[#586380] hover:bg-[#E6F9F0] hover:text-[#0F7B4E] dark:text-[#A8B1D1] dark:hover:bg-[#12382B] dark:hover:text-[#5CE0A8]'
+                          }`;
+                        }}
+                      >
+                        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                          <SidebarAssignActivityIcon className="w-6 h-6" />
+                        </span>
+                        <span className="pl-2 pr-3">Chỉ định hoạt động</span>
+                      </NavLink>
+                    </nav>
+                  </>
+                ) : (
+                  <>
+                    <p className="px-2 mb-3 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Bắt đầu tại đây
+                    </p>
+                    <nav className="space-y-1">
+                      {startHereItems.map((item) => renderFixedRailItem(item, false))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileDrawerOpen(false);
+                          navigate('/live/join');
+                        }}
+                        className="font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:bg-[#202140] dark:hover:text-white transition-colors"
+                      >
+                        <span className="w-10 h-10 shrink-0 flex items-center justify-center text-[#586380] hover:text-[#4255FF] dark:text-[#A8B1D1] dark:hover:text-white">
+                          <SidebarLiveIcon className="w-6 h-6" />
+                        </span>
+                        <span className="pl-2 pr-3">
+                          Tham gia Live
+                        </span>
+                      </button>
+                    </nav>
+
+                    <div className="my-4 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+                    <p className="px-2 mb-3 text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Thư mục của bạn
+                    </p>
+                    <nav className="space-y-1">
+                      {isAuthenticated &&
+                        folders.map((folder) => renderSidebarFolderItem(folder, false))}
+                      <button
+                        type="button"
+                        onClick={handleOpenNewFolder}
+                        className="font-hurme w-full flex items-center h-[40px] rounded-lg text-[14px] font-semibold tracking-[-0.01em] leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#202140]"
+                      >
+                        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                          <Plus className="w-6 h-6" strokeWidth={1.85} />
+                        </span>
+                        <span className="pl-2 pr-3">Thư mục mới</span>
+                      </button>
+                    </nav>
+                  </>
+                )}
 
                 {workspaceItems.length > 0 && (
                   <>
-                    <div className="my-5 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
-                    <nav className="space-y-1.5">
+                    <div className="my-4 border-t-[3px] border-[#EDEFF4] dark:border-[#2E3856] transition-colors duration-200 ease-out" />
+                    <nav className="space-y-1">
                       {workspaceItems.map((item) => renderFixedRailItem(item, false))}
                     </nav>
                   </>
@@ -793,6 +1064,19 @@ export default function MainLayout({
         onSaved={(created) => {
           if (created?.id) {
             navigate(`/folders/${created.id}`);
+          }
+        }}
+      />
+
+      {/* Quick Create Class Modal (Teacher) */}
+      <CreateClassModal
+        open={createClassModalOpen}
+        onClose={() => setCreateClassModalOpen(false)}
+        onCreated={(payload) => {
+          if (!user?.id) return;
+          const created = addClass(user.id, payload);
+          if (created?.id) {
+            navigate(`/classes/${created.id}`);
           }
         }}
       />

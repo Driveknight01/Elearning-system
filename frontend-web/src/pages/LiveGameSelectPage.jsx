@@ -260,7 +260,7 @@ export default function LiveGameSelectPage() {
       ? `/sets/share/${encodeURIComponent(shareToken)}/live/${modeSegment}`
       : `/sets/${setDetail?.id || id}/live/${modeSegment}`;
     const url = queryToken ? `${base}?token=${encodeURIComponent(queryToken)}` : base;
-    navigate(url);
+    navigate(url, { state: { fromSelect: true } });
   };
 
   const guideSteps = guideMode?.guideSteps || [];

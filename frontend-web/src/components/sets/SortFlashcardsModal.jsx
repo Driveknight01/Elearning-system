@@ -4,23 +4,23 @@ import { ArrowRight, CalendarClock, Compass, Layers, X } from 'lucide-react';
 const SORT_MODES = [
   {
     key: 'browse',
-    title: 'Xem lướt',
-    description: 'Lật thẻ tiêu chuẩn. Tuyệt vời để làm quen với các thuật ngữ.',
+    title: 'Duyệt tìm',
+    description: 'Duyệt thẻ theo cách thông thường. Phù hợp để làm quen với các thuật ngữ.',
     icon: Compass,
   },
   {
     key: 'basic',
     title: 'Phân loại cơ bản',
     description:
-      'Phân loại thẻ truyền thống. Phù hợp để học từ mới và ôn cấp tốc.',
+      'Phân loại thẻ ghi nhớ theo cách truyền thống. Hiệu quả để học các thuật ngữ mới nhanh chóng.',
     icon: Layers,
   },
   {
     key: 'spaced',
-    title: 'Lặp lại ngắt quãng',
+    title: 'Phân loại với lặp lại ngắt quãng',
     isNew: true,
     description:
-      'Sắp xếp khoa học bằng FSRS-4.5 & DKT. Tối ưu cho học dài hạn và tiết kiệm thời gian.',
+      'Phân loại theo khoa học. Tối ưu hóa cho việc học lâu dài và hiệu quả về mặt thời gian.',
     icon: CalendarClock,
   },
 ];
@@ -64,13 +64,13 @@ export default function SortFlashcardsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[780px] h-[488px] max-h-[82vh] bg-white dark:bg-[#202140] rounded-3xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden flex flex-col relative animate-slide-next">
-        {/* Scrollable Body (fixed window height + vertical scrollbar + larger gap under title) */}
-        <div className="flex-1 overflow-y-auto modal-soft-scrollbar px-8 pt-7 pb-10">
-          {/* Header (+4px spacing before first option) */}
-          <div className="pb-[28px] flex items-center justify-between gap-4">
-            <h2 className="text-2xl sm:text-[30px] font-bold text-[#282E3E] dark:text-white tracking-tight">
-              Chọn cách sắp xếp thẻ
+      <div className="w-full max-w-[780px] h-[496px] max-h-[84vh] bg-white dark:bg-[#202140] rounded-3xl border border-[#EDEFF4] dark:border-[#2E3856] shadow-2xl overflow-hidden flex flex-col relative animate-slide-next">
+        {/* Scrollable Body (title & options shifted down +9px -> pt-[37px]) */}
+        <div className="flex-1 overflow-y-auto modal-soft-scrollbar px-8 pt-[37px] pb-7">
+          {/* Header */}
+          <div className="pb-[26px] flex items-center justify-between gap-4">
+            <h2 className="font-hurme text-2xl sm:text-[30px] font-bold text-[#282E3E] dark:text-white tracking-tight">
+              Chọn cách phân loại thẻ
             </h2>
             <button
               type="button"
@@ -82,7 +82,7 @@ export default function SortFlashcardsModal({
             </button>
           </div>
 
-          {/* Options (taller cards, gray-only hover, crisp blue border on selected) */}
+          {/* Options (CRUD-style crisp periwinkle border when selected) */}
           <div className="space-y-4 pb-2">
             {SORT_MODES.map((mode) => {
               const Icon = mode.icon;
@@ -92,9 +92,9 @@ export default function SortFlashcardsModal({
                   key={mode.key}
                   type="button"
                   onClick={() => setSelected(mode.key)}
-                  className={`w-full px-6 py-6 rounded-2xl border-2 text-left flex items-center gap-4 transition cursor-pointer ${
+                  className={`w-full px-6 py-6 rounded-2xl border-2 text-left flex items-center gap-4 transition cursor-pointer focus:outline-none ${
                     active
-                      ? 'bg-[#EEF2FF]/85 border-[#4255FF] dark:bg-[#2E3856] dark:border-[#8E9BFF]'
+                      ? 'bg-[#DCE4FF]/65 border-[#8B98FF] dark:bg-[#2E3856] dark:border-[#94A1FF]'
                       : 'bg-[#F6F7FB] border-transparent hover:bg-[#ECEFF5] dark:bg-[#171936] dark:hover:bg-[#262B4D]'
                   }`}
                 >
@@ -121,11 +121,8 @@ export default function SortFlashcardsModal({
           </div>
         </div>
 
-        {/* Soft bottom gradient fade right above the Start bar */}
-        <div className="pointer-events-none relative -mt-8 h-8 bg-gradient-to-t from-white via-white/85 to-transparent dark:from-[#202140] dark:via-[#202140]/85 shrink-0" />
-
-        {/* Footer */}
-        <div className="px-8 pb-6 pt-1 bg-white dark:bg-[#202140] flex justify-end shrink-0">
+        {/* Footer with crisp divider line above Start button (+4px down, +4px right) */}
+        <div className="pl-8 pr-[28px] pt-[15px] pb-[20px] border-t border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] flex justify-end shrink-0">
           <button
             type="button"
             onClick={() => {

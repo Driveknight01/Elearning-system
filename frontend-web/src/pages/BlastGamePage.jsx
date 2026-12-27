@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,6 +28,9 @@ import blastStepMatchArt from '../assets/blast-step-match.jpg';
 import blastStepScoreArt from '../assets/blast-step-score.jpg';
 import blastStepStreakArt from '../assets/blast-step-streak.jpg';
 import blastStepPowerupsArt from '../assets/blast-step-powerups.jpg';
+import iconOptionsGear from '../assets/modes/icon-options-gear.jpg';
+import blastModeClassicIcon from '../assets/modes/blast-mode-classic.png';
+import blastModeTypingIcon from '../assets/modes/blast-mode-typing.png';
 import StudyModeDropdown from '../components/study/StudyModeDropdown';
 import {
   StudyFriendsHeaderButton,
@@ -41,6 +45,7 @@ import {
   SquigglyShockwaveSvg,
 } from '../components/games/BlastSpaceAssets';
 import { useAuthStore } from '../store/useAuthStore';
+import { parseCardMedia } from '../utils/cardMediaHelper';
 import {
   playBlastCountdownTickSound,
   playBlastHitSound,
@@ -140,42 +145,128 @@ function ToggleSwitch({ checked, onChange }) {
       role="switch"
       aria-checked={checked}
       onClick={onChange}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-        checked ? 'bg-[#4255FF]' : 'bg-[#939BB4]/60 dark:bg-[#2E3856]'
+      className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+        checked ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
       }`}
     >
       <span
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+          checked
+            ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+            : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
         }`}
       />
     </button>
   );
 }
 
-function PillSelect({ value, onChange, options, highlightBlue = false }) {
+function PillSelect({
+  value,
+  onChange,
+  options,
+  highlightBlue = false,
+  isOpen = false,
+  onToggle,
+  onClose,
+  minWidthClass = 'min-w-[82px]',
+  menuWidthClass = 'w-[256px]',
+  openUp = false,
+}) {
+  const triggerRef = useRef(null);
+  const [menuPos, setMenuPos] = useState(null);
+  const selectedOpt = options.find((opt) => String(opt.value) === String(value)) || options[0];
+  const isActiveStyle = highlightBlue || isOpen;
+
+  useEffect(() => {
+    if (!isOpen || !triggerRef.current) {
+      setMenuPos(null);
+      return undefined;
+    }
+    const updatePosition = () => {
+      if (!triggerRef.current) return;
+      const rect = triggerRef.current.getBoundingClientRect();
+      const approxHeight = options.length * 44 + 16;
+      const shouldOpenUp =
+        openUp && rect.bottom + 8 + approxHeight > window.innerHeight - 16
+          ? true
+          : openUp;
+      setMenuPos({
+        left: Math.min(rect.left, window.innerWidth - 268),
+        top: shouldOpenUp ? rect.top - 8 : rect.bottom + 8,
+        openUp: shouldOpenUp,
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, openUp, options.length]);
+
   return (
     <div className="relative inline-flex items-center shrink-0">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`appearance-none h-10 pl-4 pr-9 rounded-full text-sm font-bold outline-none cursor-pointer transition ${
-          highlightBlue
-            ? 'bg-[#EEF1FF] hover:bg-[#E2E6FF] text-[#4255FF] dark:bg-[#272B5E] dark:text-[#8E9BFF]'
-            : 'bg-[#F6F7FB] hover:bg-[#EDEFF4] text-[#586380] dark:bg-[#131432] dark:hover:bg-[#2E3856] dark:text-[#C4CBE0]'
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle?.();
+        }}
+        className={`font-hurme inline-flex items-center justify-center gap-[8px] h-[40px] px-[16px] ${minWidthClass} rounded-full text-[14px] font-semibold leading-[20px] border-[1.64px] outline-none cursor-pointer transition select-none whitespace-nowrap ${
+          isOpen
+            ? 'bg-[#EDEFFF] border-[#A8B1FF] text-[#4255FF] dark:bg-[#272B5E] dark:border-[#6366F1] dark:text-[#A5B4FC]'
+            : highlightBlue
+              ? 'bg-[#EDEFFF] hover:bg-[#E2E6FF] border-transparent text-[#4255FF] dark:bg-[#272B5E] dark:text-[#A5B4FC]'
+              : 'bg-[#F6F7FB] hover:bg-[#EDEFF4] border-transparent text-[#586380] dark:bg-[#131432] dark:hover:bg-[#2E3856] dark:text-[#C4CBE0]'
         }`}
       >
-        {options.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        className={`w-4 h-4 pointer-events-none absolute right-3 ${
-          highlightBlue ? 'text-[#4255FF] dark:text-[#8E9BFF]' : 'text-[#586380] dark:text-[#A8B1D1]'
-        }`}
-      />
+        <span>{selectedOpt?.label}</span>
+        <ChevronDown
+          className={`w-[16px] h-[16px] shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180' : ''
+          } ${isActiveStyle ? 'text-[#4255FF] dark:text-[#A5B4FC]' : 'text-[#586380] dark:text-[#A8B1D1]'}`}
+          strokeWidth={2.2}
+        />
+      </button>
+
+      {isOpen &&
+        menuPos &&
+        createPortal(
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              left: `${menuPos.left}px`,
+              top: `${menuPos.top}px`,
+              transform: menuPos.openUp ? 'translateY(-100%)' : 'none',
+            }}
+            className={`${menuWidthClass} rounded-[16px] bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_8px_28px_rgba(40,46,62,0.14)] py-[8px] z-[70]`}
+          >
+            {options.map((opt) => {
+              const active = String(opt.value) === String(value);
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    onClose?.();
+                  }}
+                  className={`font-hurme w-full text-left px-[24px] py-[12px] text-[14px] font-semibold leading-[20px] transition cursor-pointer ${
+                    active
+                      ? 'bg-[#F6F7FB] text-[#586380] dark:bg-[#2E3856] dark:text-[#C4CBE0]'
+                      : 'text-[#586380] hover:bg-[#F6F7FB] dark:text-[#C4CBE0] dark:hover:bg-[#2E3856]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -284,6 +375,7 @@ function BlastGamePageInner() {
   });
 
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [openOptionDropdown, setOpenOptionDropdown] = useState(null);
   const [draftOptions, setDraftOptions] = useState(options);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [howToPlayStep, setHowToPlayStep] = useState(0);
@@ -445,11 +537,13 @@ function BlastGamePageInner() {
         const xBase = cols === 2 ? (col === 0 ? 25 : 75) : col === 0 ? 20 : col === 1 ? 50 : 80;
         const yBase = row === 0 ? 27 : 54;
         const angle = Math.random() * Math.PI * 2;
+        const media = parseCardMedia(c);
 
         return {
           uid: `${c.id}-${Date.now()}-${idx}`,
           cardId: c.id,
-          label: c.definition,
+          label: media.defText,
+          imageUrl: media.defImageUrl || null,
           isTarget: c.id === targetCard.id,
           x: Math.min(86, Math.max(14, xBase + (Math.random() * 14 - 7))),
           y: Math.min(68, Math.max(18, yBase + (Math.random() * 12 - 6))),
@@ -1094,17 +1188,21 @@ function BlastGamePageInner() {
       const spawnX = 18 + Math.random() * 64;
       const spawnY = 22 + Math.random() * 42;
       const newAsteroid = replacementCard
-        ? {
-            uid: `${replacementCard.id}-${Date.now()}-rep`,
-            cardId: replacementCard.id,
-            label: replacementCard.definition,
-            isTarget: false,
-            x: spawnX,
-            y: spawnY,
-            vx: Math.cos(angle) * baseSpeed,
-            vy: Math.sin(angle) * baseSpeed,
-            status: 'idle',
-          }
+        ? (() => {
+            const media = parseCardMedia(replacementCard);
+            return {
+              uid: `${replacementCard.id}-${Date.now()}-rep`,
+              cardId: replacementCard.id,
+              label: media.defText,
+              imageUrl: media.defImageUrl || null,
+              isTarget: false,
+              x: spawnX,
+              y: spawnY,
+              vx: Math.cos(angle) * baseSpeed,
+              vy: Math.sin(angle) * baseSpeed,
+              status: 'idle',
+            };
+          })()
         : null;
 
       const combined = newAsteroid ? [...survivors, newAsteroid] : survivors;
@@ -1474,11 +1572,13 @@ function BlastGamePageInner() {
 
   const openOptionsModal = () => {
     setDraftOptions(options);
+    setOpenOptionDropdown(null);
     setOptionsOpen(true);
   };
 
   const handleSaveOptions = () => {
     setOptions(draftOptions);
+    setOpenOptionDropdown(null);
     setOptionsOpen(false);
     if (phase === 'playing') {
       handleStartBlast(draftOptions);
@@ -1590,9 +1690,13 @@ function BlastGamePageInner() {
                     type="button"
                     onClick={openOptionsModal}
                     aria-label="Tùy chọn"
-                    className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
                   >
-                    <Settings className="w-5 h-5" />
+                    <img
+                      src={iconOptionsGear}
+                      alt=""
+                      className="w-6 h-6 object-contain mix-blend-multiply dark:mix-blend-normal dark:invert select-none pointer-events-none"
+                    />
                   </button>
                 )}
               </>
@@ -1623,123 +1727,145 @@ function BlastGamePageInner() {
         </div>
       </header>
 
-      {/* SCREEN 1: Ready Screen */}
+      {/* SCREEN 1: Ready Screen (Exact specs from reference images, keeping ship avatar) */}
       {phase === 'ready' && (
-        <main className="relative z-10 flex-1 bg-white dark:bg-[#0A082D] flex flex-col items-center justify-center px-4 pb-10 pt-2 text-center -translate-y-[4px]">
-          <div className="flex items-center justify-center gap-7 sm:gap-10">
-            <button
-              type="button"
-              onClick={() => setShipIndex((prev) => (prev - 1 + SHIP_SKINS.length) % SHIP_SKINS.length)}
-              aria-label="Phi thuyền trước"
-              className="w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
+        <main className="font-hurme relative z-10 flex-1 bg-white dark:bg-[#0A082D] flex flex-col items-center justify-start px-4 pt-[18px] pb-12 text-center">
+          <div className="max-w-[500px] w-full flex flex-col items-center">
+            <div className="flex items-center justify-center gap-8 sm:gap-10">
+              <button
+                type="button"
+                onClick={() => setShipIndex((prev) => (prev - 1 + SHIP_SKINS.length) % SHIP_SKINS.length)}
+                aria-label="Phi thuyền trước"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#202140] transition cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
+              </button>
 
-            <div title={currentShip.name} className="transition-transform duration-200 hover:scale-105">
-              <ShipAvatarSvg skin={currentShip} />
+              <div title={currentShip.name} className="transition-transform duration-200 hover:scale-105">
+                <ShipAvatarSvg skin={currentShip} />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShipIndex((prev) => (prev + 1) % SHIP_SKINS.length)}
+                aria-label="Phi thuyền tiếp theo"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#586380] hover:bg-[#F6F7FB] dark:text-[#A8B1D1] dark:hover:bg-[#202140] transition cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5" strokeWidth={2.4} />
+              </button>
+            </div>
+
+            <h1 className="font-hurme mt-[28px] mb-[16px] text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white text-center">
+              Chơi trò chơi Blast!
+            </h1>
+
+            <p className="font-hurme mb-[32px] max-w-[500px] w-full text-[16px] font-normal leading-[24px] text-[#586380] dark:text-[#A8B1D1] text-center">
+              Tìm các tiểu hành tinh chính xác và bắn nổ chúng bằng tàu của bạn trước khi hết giờ!
+            </p>
+
+            <div className="grid grid-cols-2 gap-[16px] w-full">
+              <button
+                type="button"
+                onClick={() => setOptions((prev) => ({ ...prev, gameMode: 'classic' }))}
+                className={`font-hurme rounded-[12px] py-[18px] px-[16px] border-2 flex flex-col items-center text-center transition cursor-pointer ${
+                  options.gameMode === 'classic'
+                    ? 'border-[#4255FF] bg-[#EDEFFF] dark:bg-[#242862]'
+                    : 'border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] hover:border-[#D9DDE8] dark:hover:bg-[#292C58]'
+                }`}
+              >
+                <span
+                  className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center mb-[10px] ${
+                    options.gameMode === 'classic'
+                      ? 'bg-[#4255FF]'
+                      : 'bg-[#EDEFFF] dark:bg-[#2E3856]'
+                  }`}
+                >
+                  <img
+                    src={blastModeClassicIcon}
+                    alt=""
+                    className={`w-[18px] h-[18px] object-contain pointer-events-none select-none ${
+                      options.gameMode === 'classic'
+                        ? 'mix-blend-screen'
+                        : 'invert opacity-60'
+                    }`}
+                  />
+                </span>
+                <span className="font-hurme text-[14px] font-semibold leading-[20px] text-[#282E3E] dark:text-white text-center">
+                  Cổ điển
+                </span>
+                <span className="font-hurme mt-[4px] text-[12px] font-normal leading-[16px] text-[#586380] dark:text-[#A8B1D1] text-center">
+                  Nhấp vào các tiểu hành tinh để bắn hạ chúng
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOptions((prev) => ({ ...prev, gameMode: 'typing' }))}
+                className={`font-hurme rounded-[12px] py-[18px] px-[16px] border-2 flex flex-col items-center text-center transition cursor-pointer ${
+                  options.gameMode === 'typing'
+                    ? 'border-[#4255FF] bg-[#EDEFFF] dark:bg-[#242862]'
+                    : 'border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] hover:border-[#D9DDE8] dark:hover:bg-[#292C58]'
+                }`}
+              >
+                <span
+                  className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center mb-[10px] ${
+                    options.gameMode === 'typing'
+                      ? 'bg-[#4255FF]'
+                      : 'bg-[#EDEFFF] dark:bg-[#2E3856]'
+                  }`}
+                >
+                  <img
+                    src={blastModeTypingIcon}
+                    alt=""
+                    className={`w-[18px] h-[18px] object-contain pointer-events-none select-none ${
+                      options.gameMode === 'typing'
+                        ? 'brightness-0 invert'
+                        : 'mix-blend-multiply opacity-75 dark:brightness-0 dark:invert'
+                    }`}
+                  />
+                </span>
+                <span className="font-hurme text-[14px] font-semibold leading-[20px] text-[#282E3E] dark:text-white text-center">
+                  Nhập
+                </span>
+                <span className="font-hurme mt-[4px] text-[12px] font-normal leading-[16px] text-[#586380] dark:text-[#A8B1D1] text-center">
+                  Nhập câu trả lời trên các tiểu hành tinh để bắn nổ chúng
+                </span>
+              </button>
             </div>
 
             <button
               type="button"
-              onClick={() => setShipIndex((prev) => (prev + 1) % SHIP_SKINS.length)}
-              aria-label="Phi thuyền tiếp theo"
-              className="w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+              onClick={() => handleStartBlast(options)}
+              className="font-hurme mt-[16px] h-[48px] w-full rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[16px] font-semibold leading-[19.2px] transition cursor-pointer"
             >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </div>
-
-          <h1 className="mt-5 text-[26px] sm:text-[32px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
-            Chơi trò chơi Bắn thiên thạch!
-          </h1>
-
-          <p className="mt-2.5 max-w-[440px] text-[15px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-            Tìm đúng thiên thạch và bắn hạ chúng bằng phi thuyền của bạn trước khi hết giờ!
-          </p>
-
-          <div className="mt-7 grid grid-cols-2 gap-3 max-w-[474px] w-full">
-            <button
-              type="button"
-              onClick={() => setOptions((prev) => ({ ...prev, gameMode: 'classic' }))}
-              className={`rounded-2xl py-[14px] px-4 border-2 flex flex-col items-center text-center transition cursor-pointer ${
-                options.gameMode === 'classic'
-                  ? 'border-[#4255FF] bg-[#EEF1FF]/70 dark:bg-[#242862]'
-                  : 'border-[#D9DDE8] dark:border-[#2E3856] bg-white dark:bg-[#202140] hover:bg-[#F6F7FB] dark:hover:bg-[#292C58]'
-              }`}
-            >
-              <span
-                className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 ${
-                  options.gameMode === 'classic'
-                    ? 'bg-[#4255FF] text-white'
-                    : 'bg-[#EEF1FF] dark:bg-[#2E3856] text-[#6B76FF]'
-                }`}
-              >
-                <MousePointerClick className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-[14.5px] font-bold text-[#282E3E] dark:text-white">
-                Cổ điển
-              </span>
-              <span className="mt-1 text-xs text-[#586380] dark:text-[#A8B1D1]">
-                Nhấp vào thiên thạch để bắn
-              </span>
+              Chơi
             </button>
 
-            <button
-              type="button"
-              onClick={() => setOptions((prev) => ({ ...prev, gameMode: 'typing' }))}
-              className={`rounded-2xl py-[14px] px-4 border-2 flex flex-col items-center text-center transition cursor-pointer ${
-                options.gameMode === 'typing'
-                  ? 'border-[#4255FF] bg-[#EEF1FF]/70 dark:bg-[#242862]'
-                  : 'border-[#D9DDE8] dark:border-[#2E3856] bg-white dark:bg-[#202140] hover:bg-[#F6F7FB] dark:hover:bg-[#292C58]'
-              }`}
-            >
-              <span
-                className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 ${
-                  options.gameMode === 'typing'
-                    ? 'bg-[#4255FF] text-white'
-                    : 'bg-[#EEF1FF] dark:bg-[#2E3856] text-[#6B76FF]'
-                }`}
-              >
-                <Keyboard className="w-[18px] h-[18px]" />
-              </span>
-              <span className="text-[14.5px] font-bold text-[#282E3E] dark:text-white">
-                Gõ đáp án
-              </span>
-              <span className="mt-1 text-xs text-[#586380] dark:text-[#A8B1D1]">
-                Gõ đáp án trên thiên thạch để bắn
-              </span>
-            </button>
-          </div>
+            <div className={`mt-[16px] grid gap-[16px] w-full ${friends.isFriendsMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {!friends.isFriendsMode && (
+                <button
+                  type="button"
+                  onClick={openOptionsModal}
+                  className="font-hurme h-[48px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[16px] font-semibold leading-[19.2px] inline-flex items-center justify-center gap-[10px] transition cursor-pointer"
+                >
+                  <img
+                    src={iconOptionsGear}
+                    alt=""
+                    className="w-6 h-6 object-contain shrink-0 mix-blend-multiply dark:mix-blend-normal dark:invert select-none pointer-events-none"
+                  />
+                  <span>Tùy chọn</span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={() => handleStartBlast(options)}
-            className="mt-4 h-[50px] max-w-[474px] w-full rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[15px] font-bold shadow-sm transition cursor-pointer"
-          >
-            Chơi
-          </button>
-
-          <div className={`mt-3 grid gap-3 max-w-[474px] w-full ${friends.isFriendsMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {!friends.isFriendsMode && (
               <button
                 type="button"
-                onClick={openOptionsModal}
-                className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                onClick={openHowToPlayModal}
+                className="font-hurme h-[48px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[16px] font-semibold leading-[19.2px] inline-flex items-center justify-center gap-[10px] transition cursor-pointer"
               >
-                <Settings className="w-4 h-4" />
-                <span>Tùy chọn</span>
+                <HelpCircle className="w-6 h-6 shrink-0" strokeWidth={2} />
+                <span>Cách chơi</span>
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={openHowToPlayModal}
-              className="h-11 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#202140] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#C4CBE0] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <HelpCircle className="w-4 h-4" />
-              <span>Cách chơi</span>
-            </button>
+            </div>
           </div>
         </main>
       )}
@@ -1747,11 +1873,33 @@ function BlastGamePageInner() {
       {/* SCREEN 2: Deep Space Blast Arena (Synced Header + Space Playfield) */}
       {phase === 'playing' && (
         <main className="flex-1 bg-[radial-gradient(ellipse_at_20%_25%,rgba(67,56,202,0.34),transparent_52%),radial-gradient(ellipse_at_82%_75%,rgba(124,58,237,0.28),transparent_55%),radial-gradient(ellipse_at_50%_50%,rgba(15,23,66,0.92),#05061B)] text-white flex flex-col relative select-none overflow-hidden">
-          {/* Prompt Band (Color-synced with space block below) + 5px Countdown Line */}
-          <div className="relative bg-transparent px-4 py-4 sm:py-5 text-center z-20">
-            <div className="text-[22px] sm:text-[26px] font-bold text-white tracking-tight drop-shadow-[0_0_14px_rgba(255,255,255,0.45)] min-h-[34px]">
-              {bannerPhase === 'none' ? currentPromptCard?.term : ''}
-            </div>
+          {/* Prompt Band (Color-synced with space block below, supports image-only & image+text prompts) + 6px Countdown Line */}
+          <div className="relative bg-transparent px-4 py-3 sm:py-4 text-center z-20 min-h-[72px] flex items-center justify-center">
+            {bannerPhase === 'none' &&
+              currentPromptCard &&
+              (() => {
+                const promptMedia = parseCardMedia(currentPromptCard);
+                const hasPromptImg = Boolean(promptMedia.termImageUrl);
+                const hasPromptTxt = Boolean(promptMedia.termText && promptMedia.termText.trim());
+                return (
+                  <div className="flex items-center justify-center gap-4">
+                    {hasPromptImg && (
+                      <img
+                        src={promptMedia.termImageUrl}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                        className="block w-[92px] h-[64px] object-cover rounded-[6px] pointer-events-none select-none shadow-[0_2px_12px_rgba(0,0,0,0.35)]"
+                      />
+                    )}
+                    {hasPromptTxt && (
+                      <div className="text-[22px] sm:text-[26px] font-bold text-white tracking-tight drop-shadow-[0_0_14px_rgba(255,255,255,0.45)]">
+                        {promptMedia.termText}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             {/* 6px Countdown bar filling left-to-right; yellow on level clear, ice-blue when frozen, red when <= 5s */}
             <div className="absolute bottom-0 inset-x-0 h-[6px] bg-white/15">
               <div
@@ -1956,6 +2104,34 @@ function BlastGamePageInner() {
                   >
                     <div className="relative w-full h-full flex items-center justify-center p-4 text-center">
                       <AsteroidSvg status={asteroid.status} uid={asteroid.uid} isFrozen={isFrozen} />
+                      {asteroid.imageUrl && (
+                        <div
+                          className="pointer-events-none absolute inset-[11.5%] rounded-full overflow-hidden z-[5] shadow-[0_7px_16px_rgba(8,6,36,0.72),0_2px_5px_rgba(8,6,36,0.55),0_0_0_2.5px_rgba(255,255,255,0.42)]"
+                        >
+                          <img
+                            src={asteroid.imageUrl}
+                            alt=""
+                            decoding="async"
+                            draggable={false}
+                            className={`w-full h-full object-cover select-none ${
+                              asteroid.label && asteroid.label.trim() ? 'opacity-55' : 'opacity-100'
+                            }`}
+                          />
+                          {asteroid.label && asteroid.label.trim() && (
+                            <div className="absolute inset-0 bg-[#16124A]/45" />
+                          )}
+                          {/* Convex 3D dome sheen & bevel rim overlay */}
+                          <div
+                            className="absolute inset-0 rounded-full"
+                            style={{
+                              background:
+                                'radial-gradient(circle at 32% 24%, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.10) 34%, rgba(255,255,255,0) 60%, rgba(12,10,48,0.42) 100%)',
+                              boxShadow:
+                                'inset 0 2.5px 5px rgba(255,255,255,0.48), inset 0 -6px 12px rgba(10,8,45,0.46)',
+                            }}
+                          />
+                        </div>
+                      )}
                       {aimTargetUid === asteroid.uid && (
                         <svg
                           viewBox="0 0 180 180"
@@ -1968,11 +2144,13 @@ function BlastGamePageInner() {
                           <path d="M26 42 V26 H42 M138 26 H154 V42 M26 138 V154 H42 M138 154 H154 V138" stroke="#4ADE80" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                       )}
-                      <span
-                        className={`relative z-10 ${textCls} font-medium text-white leading-tight line-clamp-4 break-words drop-shadow-sm`}
-                      >
-                        {asteroid.label}
-                      </span>
+                      {asteroid.label && asteroid.label.trim() && (
+                        <span
+                          className={`relative z-10 ${textCls} font-semibold text-white leading-tight line-clamp-4 break-words drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]`}
+                        >
+                          {asteroid.label}
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
@@ -2586,157 +2764,235 @@ function BlastGamePageInner() {
       {/* Options Modal */}
       {optionsOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setOptionsOpen(false)}
+          className="quizlet-popup-backdrop fixed inset-0 z-50 bg-[#282E3E]/60 flex items-start justify-center pt-[80px] pb-[80px] px-4"
+          onClick={() => {
+            setOpenOptionDropdown(null);
+            setOptionsOpen(false);
+          }}
         >
           <div
-            className="relative max-w-[700px] w-full max-h-[88vh] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] flex flex-col overflow-hidden animate-modal-drop-in"
-            onClick={(e) => e.stopPropagation()}
+            className="quizlet-popup-drop-in font-hurme relative max-w-[784px] w-full max-h-[calc(100vh-160px)] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] flex flex-col overflow-hidden"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpenOptionDropdown(null);
+            }}
           >
-            <div className="px-7 sm:px-9 pt-7 pb-4 flex items-center justify-between">
-              <h2 className="text-[26px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenOptionDropdown(null);
+                setOptionsOpen(false);
+              }}
+              aria-label="Đóng tùy chọn"
+              className="absolute top-5 right-6 z-10 w-10 h-10 rounded-full bg-[#F6F7FB]/90 hover:bg-[#EDEFF4] dark:bg-[#2E3856]/80 dark:hover:bg-[#3A466B] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+            >
+              <X className="w-6 h-6" strokeWidth={2.05} />
+            </button>
+
+            <div className="flex-1 overflow-y-auto modal-soft-scrollbar px-[32px] pt-[48px] pb-6">
+              <h2 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white tracking-normal text-left">
                 Tùy chọn
               </h2>
-              <button
-                type="button"
-                onClick={() => setOptionsOpen(false)}
-                aria-label="Đóng tùy chọn"
-                className="w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              {phase === 'playing' && (
+                <div className="mt-[16px] rounded-[16px] bg-[#FFF9E3] dark:bg-[#3A3219] p-[16px] font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-[#FEF3C7] text-left">
+                  Thay đổi tùy chọn giữa ván chơi sẽ đặt lại tiến độ và khởi động lại trò chơi.
+                </div>
+              )}
+
+              <div className="divide-y divide-[#EDEFF4] dark:divide-[#2E3856]">
+                {/* Row 1: Game Mode */}
+                <div className="pt-[20px] pb-[28px] flex items-center justify-between gap-4">
+                  <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                    Chế độ chơi
+                  </div>
+                  <PillSelect
+                    value={draftOptions.gameMode}
+                    onChange={(val) => setDraftOptions((prev) => ({ ...prev, gameMode: val }))}
+                    highlightBlue
+                    minWidthClass="min-w-[110px]"
+                    menuWidthClass="w-[256px]"
+                    isOpen={openOptionDropdown === 'gameMode'}
+                    onToggle={() =>
+                      setOpenOptionDropdown((prev) => (prev === 'gameMode' ? null : 'gameMode'))
+                    }
+                    onClose={() => setOpenOptionDropdown(null)}
+                    options={[
+                      { value: 'classic', label: 'Cổ điển' },
+                      { value: 'typing', label: 'Nhập' },
+                    ]}
+                  />
+                </div>
+
+                {/* Row 2: Asteroid Speed */}
+                <div className="pt-[20px] pb-[20px] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Tốc độ tiểu hành tinh
+                    </div>
+                    <p className="mt-[8px] font-hurme text-[14px] font-normal leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Thay đổi tốc độ di chuyển của các tiểu hành tinh
+                    </p>
+                  </div>
+                  <PillSelect
+                    value={draftOptions.asteroidSpeed}
+                    onChange={(val) => setDraftOptions((prev) => ({ ...prev, asteroidSpeed: val }))}
+                    minWidthClass="min-w-[112px]"
+                    menuWidthClass="w-[256px]"
+                    isOpen={openOptionDropdown === 'asteroidSpeed'}
+                    onToggle={() =>
+                      setOpenOptionDropdown((prev) =>
+                        prev === 'asteroidSpeed' ? null : 'asteroidSpeed'
+                      )
+                    }
+                    onClose={() => setOpenOptionDropdown(null)}
+                    options={[
+                      { value: 'slow', label: 'Chậm' },
+                      { value: 'normal', label: 'Thường' },
+                      { value: 'fast', label: 'Nhanh' },
+                    ]}
+                  />
+                </div>
+
+                {/* Row 3: Number of answers */}
+                <div className="pt-[20px] pb-[20px] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Số câu trả lời
+                    </div>
+                    <p className="mt-[8px] font-hurme text-[14px] font-normal leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Chọn số phương án trả lời để hiển thị cùng một lúc
+                    </p>
+                  </div>
+                  <PillSelect
+                    value={draftOptions.answerCount}
+                    onChange={(val) => setDraftOptions((prev) => ({ ...prev, answerCount: val }))}
+                    minWidthClass="min-w-[68px]"
+                    menuWidthClass="w-[256px]"
+                    isOpen={openOptionDropdown === 'answerCount'}
+                    onToggle={() =>
+                      setOpenOptionDropdown((prev) =>
+                        prev === 'answerCount' ? null : 'answerCount'
+                      )
+                    }
+                    onClose={() => setOpenOptionDropdown(null)}
+                    options={[
+                      { value: '4', label: '4' },
+                      { value: '5', label: '5' },
+                      { value: '6', label: '6' },
+                    ]}
+                  />
+                </div>
+
+                {/* Row 4: Duration */}
+                <div className="pt-[20px] pb-[20px] flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Thời lượng trò chơi
+                    </div>
+                    <p className="mt-[8px] font-hurme text-[14px] font-normal leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Chọn xem bạn có bao nhiêu thời gian để ghi điểm
+                    </p>
+                  </div>
+                  <PillSelect
+                    value={draftOptions.durationSec}
+                    onChange={(val) => setDraftOptions((prev) => ({ ...prev, durationSec: val }))}
+                    minWidthClass="min-w-[84px]"
+                    menuWidthClass="w-[256px]"
+                    openUp
+                    isOpen={openOptionDropdown === 'durationSec'}
+                    onToggle={() =>
+                      setOpenOptionDropdown((prev) =>
+                        prev === 'durationSec' ? null : 'durationSec'
+                      )
+                    }
+                    onClose={() => setOpenOptionDropdown(null)}
+                    options={[
+                      { value: '30', label: '30s' },
+                      { value: '60', label: '60s' },
+                      { value: '90', label: '90s' },
+                      { value: '120', label: '120 giây' },
+                      { value: '150', label: '150 giây' },
+                      { value: '180', label: '180 giây' },
+                    ]}
+                  />
+                </div>
+
+                {/* Row 5: Sound Effects */}
+                <div className="pt-[20px] pb-[24px] flex items-center justify-between gap-4">
+                  <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                    Hiệu ứng âm thanh
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftOptions((prev) => ({ ...prev, soundEffects: !prev.soundEffects }))
+                    }
+                    className="w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+                  >
+                    {draftOptions.soundEffects ? (
+                      <Volume2 className="w-5 h-5" />
+                    ) : (
+                      <VolumeX className="w-5 h-5" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Row 6: Disable AI */}
+                <div className="pt-[20px] pb-[12px] flex items-center justify-between gap-6">
+                  <div>
+                    <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white">
+                      Tắt tính năng AI
+                    </div>
+                    <p className="mt-[8px] font-hurme text-[14px] font-normal leading-[20px] text-[#586380] dark:text-[#A8B1D1]">
+                      Ngừng dùng AI để sinh câu hỏi và chấm đáp án tự luận. Câu hỏi sẽ lấy trực tiếp từ bộ thẻ và chấm không dùng AI.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={draftOptions.disableAi}
+                    onChange={() =>
+                      setDraftOptions((prev) => ({ ...prev, disableAi: !prev.disableAi }))
+                    }
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="px-7 sm:px-9 pb-4 overflow-y-auto modal-soft-scrollbar divide-y divide-[#EDEFF4] dark:divide-[#2E3856]">
-              <div className="py-5 flex items-center justify-between gap-4">
-                <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Chế độ chơi
-                </div>
-                <PillSelect
-                  value={draftOptions.gameMode}
-                  onChange={(val) => setDraftOptions((prev) => ({ ...prev, gameMode: val }))}
-                  highlightBlue
-                  options={[
-                    { value: 'classic', label: 'Cổ điển' },
-                    { value: 'typing', label: 'Gõ đáp án' },
-                  ]}
-                />
+            <div className="px-[32px] pt-[17px] pb-[16px] border-t border-[#EDEFF4] dark:border-[#2E3856] flex items-center justify-between gap-4 bg-white dark:bg-[#202140]">
+              <div>
+                {phase === 'playing' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenOptionDropdown(null);
+                      setOptionsOpen(false);
+                      finishBlastGame();
+                    }}
+                    className="font-hurme text-[16px] font-semibold leading-[24px] text-[#B00020] hover:text-[#8E001A] dark:text-[#F87171] dark:hover:text-[#FCA5A5] text-left transition cursor-pointer"
+                  >
+                    Kết thúc
+                  </button>
+                )}
               </div>
-
-              <div className="py-5 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Tốc độ thiên thạch
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1]">
-                    Thay đổi tốc độ bay của các thiên thạch
-                  </p>
-                </div>
-                <PillSelect
-                  value={draftOptions.asteroidSpeed}
-                  onChange={(val) => setDraftOptions((prev) => ({ ...prev, asteroidSpeed: val }))}
-                  options={[
-                    { value: 'slow', label: 'Chậm' },
-                    { value: 'normal', label: 'Bình thường' },
-                    { value: 'fast', label: 'Nhanh' },
-                  ]}
-                />
-              </div>
-
-              <div className="py-5 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Số lượng đáp án
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1]">
-                    Chọn số lượng đáp án hiển thị cùng lúc
-                  </p>
-                </div>
-                <PillSelect
-                  value={draftOptions.answerCount}
-                  onChange={(val) => setDraftOptions((prev) => ({ ...prev, answerCount: val }))}
-                  options={[
-                    { value: '3', label: '3' },
-                    { value: '4', label: '4' },
-                    { value: '5', label: '5' },
-                    { value: '6', label: '6' },
-                  ]}
-                />
-              </div>
-
-              <div className="py-5 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Thời lượng ván chơi
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1]">
-                    Xác định thời gian bạn có để ghi điểm
-                  </p>
-                </div>
-                <PillSelect
-                  value={draftOptions.durationSec}
-                  onChange={(val) => setDraftOptions((prev) => ({ ...prev, durationSec: val }))}
-                  options={[
-                    { value: '30', label: '30s' },
-                    { value: '60', label: '60s' },
-                    { value: '90', label: '90s' },
-                    { value: '120', label: '120s' },
-                  ]}
-                />
-              </div>
-
-              <div className="py-5 flex items-center justify-between gap-4">
-                <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                  Hiệu ứng âm thanh
-                </div>
+              <div className="flex items-center gap-[16px]">
                 <button
                   type="button"
-                  onClick={() =>
-                    setDraftOptions((prev) => ({ ...prev, soundEffects: !prev.soundEffects }))
-                  }
-                  className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                  onClick={() => {
+                    setOpenOptionDropdown(null);
+                    setOptionsOpen(false);
+                  }}
+                  className="font-hurme h-[40px] px-[20px] rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#2E3856] dark:hover:bg-[#3A466B] text-[#586380] dark:text-white text-[14px] font-semibold transition cursor-pointer"
                 >
-                  {draftOptions.soundEffects ? (
-                    <Volume2 className="w-5 h-5" />
-                  ) : (
-                    <VolumeX className="w-5 h-5" />
-                  )}
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveOptions}
+                  className="font-hurme h-[40px] px-[20px] rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-white text-[14px] font-semibold transition cursor-pointer"
+                >
+                  Lưu
                 </button>
               </div>
-
-              <div className="py-5 flex items-center justify-between gap-6">
-                <div>
-                  <div className="text-[15px] font-bold text-[#282E3E] dark:text-white">
-                    Tắt tính năng AI
-                  </div>
-                  <p className="mt-1 text-[13.5px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-                    Ngừng dùng AI để sinh câu hỏi và chấm đáp án tự luận. Câu hỏi sẽ lấy trực tiếp từ bộ thẻ và chấm không dùng AI.
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={draftOptions.disableAi}
-                  onChange={() =>
-                    setDraftOptions((prev) => ({ ...prev, disableAi: !prev.disableAi }))
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="px-7 sm:px-9 py-4 border-t border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setOptionsOpen(false)}
-                className="h-10 px-5 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#131432] dark:hover:bg-[#2E3856] text-sm font-bold text-[#282E3E] dark:text-[#D9DDE8] transition cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveOptions}
-                className="h-10 px-6 rounded-full bg-[#4255FF] hover:bg-[#3545E0] text-sm font-bold text-white shadow-sm transition cursor-pointer"
-              >
-                Lưu
-              </button>
             </div>
           </div>
         </div>

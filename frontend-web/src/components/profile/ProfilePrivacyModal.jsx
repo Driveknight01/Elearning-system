@@ -281,13 +281,15 @@ export default function ProfilePrivacyModal({
                       aria-checked={checked}
                       aria-label={item.label}
                       onClick={() => handleToggleTab(item.key)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#4255FF] focus:ring-offset-2 ${
-                        checked ? 'bg-[#4255FF]' : 'bg-gray-300 dark:bg-[#3A4369]'
+                      className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+                        checked ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
-                          checked ? 'translate-x-5' : 'translate-x-0'
+                        className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+                          checked
+                            ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                            : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
                         }`}
                       />
                     </button>

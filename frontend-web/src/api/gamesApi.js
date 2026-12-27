@@ -31,6 +31,26 @@ export const gamesApi = {
     }
     return axiosClient.get(`/games/leaderboard/${setId}`, { params });
   },
+
+  saveProgress: ({ setId, gameType, state }) => {
+    return axiosClient.put('/games/progress', {
+      setId,
+      gameType,
+      state,
+    });
+  },
+
+  getProgress: (setId, gameType) => {
+    return axiosClient.get(`/games/progress/${setId}`, {
+      params: { gameType },
+    });
+  },
+
+  deleteProgress: (setId, gameType) => {
+    return axiosClient.delete(`/games/progress/${setId}`, {
+      params: { gameType },
+    });
+  },
 };
 
 export default gamesApi;

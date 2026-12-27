@@ -3,10 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Check,
   Crown,
-  Settings,
   Share,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import flashcardApi from '../api/flashcardApi';
@@ -20,6 +17,7 @@ import {
   useStudyFriends,
 } from '../components/study/StudyFriendsOverlay';
 import { useAuthStore } from '../store/useAuthStore';
+import { parseCardMedia } from '../utils/cardMediaHelper';
 import {
   playMatchCorrectSound,
   playMatchVictorySound,
@@ -193,6 +191,97 @@ function PartyPopperSvg({ className = 'w-32 h-32 sm:w-[152px] sm:h-[152px]' }) {
       <circle cx="39" cy="94" r="3.5" fill="#FDE047" />
       <circle cx="99" cy="37" r="3.5" fill="#A855F7" />
       <circle cx="91" cy="56" r="3" fill="#EC4899" />
+    </svg>
+  );
+}
+
+function MatchSpeakerIcon({ muted = false, className = 'w-6 h-6' }) {
+  if (muted) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        className={className}
+        aria-hidden="true"
+      >
+        <path
+          d="M3.75 9.5A1 1 0 0 1 4.75 8.5H7.6L11.4 5.1c.65-.58 1.65-.12 1.65.75v12.3c0 .87-1 1.33-1.65.75L7.6 15.5H4.75a1 1 0 0 1-1-1v-5Z"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="m16.25 9.25 4.5 5.5M20.75 9.25l-4.5 5.5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M3.75 9.5A1 1 0 0 1 4.75 8.5H7.6L11.4 5.1c.65-.58 1.65-.12 1.65.75v12.3c0 .87-1 1.33-1.65.75L7.6 15.5H4.75a1 1 0 0 1-1-1v-5Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M15.4 9.15a3.7 3.7 0 0 1 0 5.7"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M18.1 6.35a7.55 7.55 0 0 1 0 11.3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function MatchSettingsIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M9.93,5.63L10.07,2.90Q12.00,2.10 13.93,2.90L14.07,5.63Q15.20,6.46 16.48,7.02L18.91,5.78Q20.57,7.05 20.84,9.13L18.55,10.61Q18.40,12.00 18.55,13.39L20.84,14.87Q20.57,16.95 18.91,18.22L16.48,16.98Q15.20,17.54 14.07,18.37L13.93,21.10Q12.00,21.90 10.07,21.10L9.93,18.37Q8.80,17.54 7.52,16.98L5.09,18.22Q3.43,16.95 3.16,14.87L5.45,13.39Q5.60,12.00 5.45,10.61L3.16,9.13Q3.43,7.05 5.09,5.78L7.52,7.02Q8.80,6.46 9.93,5.63Z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MatchCloseIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M6.75 6.75 17.25 17.25M17.25 6.75 6.75 17.25"
+        stroke="currentColor"
+        strokeWidth="2.05"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -407,9 +496,10 @@ export default function MatchGamePage() {
   }, [id, shareToken, queryToken, effectiveToken, isAuthenticated]);
 
   const availablePool = useMemo(() => {
-    const cards = (setDetail?.cards || []).filter(
-      (c) => (c.term && c.term.trim()) || (c.definition && c.definition.trim())
-    );
+    const cards = (setDetail?.cards || []).filter((c) => {
+      const m = parseCardMedia(c);
+      return Boolean(m.termText || m.termImageUrl || m.defText || m.defImageUrl);
+    });
     if (starredOnly) {
       const starred = cards.filter((c) => starredCardIds.includes(c.id));
       return starred.length >= 2 ? starred : cards;
@@ -492,9 +582,10 @@ export default function MatchGamePage() {
       unlockAudio();
       clearPendingTimeouts();
 
-      const rawCards = (setDetail?.cards || []).filter(
-        (c) => (c.term && c.term.trim()) || (c.definition && c.definition.trim())
-      );
+      const rawCards = (setDetail?.cards || []).filter((c) => {
+        const m = parseCardMedia(c);
+        return Boolean(m.termText || m.termImageUrl || m.defText || m.defImageUrl);
+      });
       const filteredCards = overrideStarredOnly
         ? rawCards.filter((c) => starredCardIds.includes(c.id))
         : rawCards;
@@ -508,19 +599,20 @@ export default function MatchGamePage() {
       const chosenCards = shuffleArray(workingPool).slice(0, Math.min(MAX_PAIRS, workingPool.length));
       const deck = [];
       chosenCards.forEach((card) => {
+        const media = parseCardMedia(card);
         deck.push({
           tileId: `term-${card.id}`,
           cardId: card.id,
           side: 'term',
-          text: card.term || card.definition,
-          imageUrl: null,
+          text: media.termImageUrl ? media.termText : media.termText || media.defText,
+          imageUrl: media.termImageUrl || null,
         });
         deck.push({
           tileId: `def-${card.id}`,
           cardId: card.id,
           side: 'definition',
-          text: card.definition || card.term,
-          imageUrl: card.imageUrl || null,
+          text: media.defImageUrl ? media.defText : media.defText || media.termText,
+          imageUrl: media.defImageUrl || null,
         });
       });
 
@@ -731,7 +823,15 @@ export default function MatchGamePage() {
 
   const handleModeMenuNavigate = (item) => {
     if (item.key === 'match') return;
-    if (item.key === 'flashcards' || item.key === 'learn' || item.key === 'test' || item.key === 'blast') {
+    if (
+      item.key === 'flashcards' ||
+      item.key === 'learn' ||
+      item.key === 'test' ||
+      item.key === 'blocks' ||
+      item.key === 'blast' ||
+      item.key === 'gems'
+    ) {
+      stopMatchIntroBgm();
       stopMatchBgm();
       navigate(buildModeUrl(item.key));
       return;
@@ -789,10 +889,17 @@ export default function MatchGamePage() {
 
   const gridColsClass =
     tiles.length <= 4
-      ? 'grid-cols-2 max-w-[456px]'
+      ? 'max-w-[458px]'
       : tiles.length <= 6
-        ? 'grid-cols-2 sm:grid-cols-3 max-w-[716px]'
-        : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 max-w-[976px]';
+        ? 'max-w-[693px]'
+        : 'max-w-[928px]';
+
+  const tileWidthClass =
+    tiles.length <= 4
+      ? 'w-[calc((100%-12px)/2)]'
+      : tiles.length <= 6
+        ? 'w-[calc((100%-12px)/2)] sm:w-[calc((100%-24px)/3)]'
+        : 'w-[calc((100%-12px)/2)] sm:w-[calc((100%-24px)/3)] lg:w-[calc((100%-36px)/4)]';
 
   return (
     <div className="min-h-screen bg-[#F6F7FB] dark:bg-[#0A082D] text-[#282E3E] dark:text-white flex flex-col">
@@ -821,20 +928,16 @@ export default function MatchGamePage() {
             )}
           </div>
 
-          {/* Right: Speaker (Music + SFX), Options Gear, Close X matching Learn/Test pages */}
-          <div className="flex items-center justify-end justify-self-end gap-1.5 sm:gap-2">
+          {/* Right: Speaker (Music + SFX), Options Gear, Close X matching reference icons */}
+          <div className="flex items-center justify-end justify-self-end gap-2">
             <button
               type="button"
               onClick={handleToggleSound}
               title={soundEnabled ? 'Tắt nhạc & âm thanh' : 'Bật nhạc & âm thanh'}
               aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-              className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A8B1FF] transition cursor-pointer"
             >
-              {soundEnabled ? (
-                <Volume2 className="w-5 h-5" />
-              ) : (
-                <VolumeX className="w-5 h-5" />
-              )}
+              <MatchSpeakerIcon muted={!soundEnabled} className="w-6 h-6" />
             </button>
 
             {friends.isFriendsMode ? (
@@ -850,9 +953,9 @@ export default function MatchGamePage() {
                 onClick={handleOpenOptions}
                 title="Tùy chọn"
                 aria-label="Tùy chọn"
-                className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+                className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A8B1FF] transition cursor-pointer"
               >
-                <Settings className="w-5 h-5" />
+                <MatchSettingsIcon className="w-6 h-6" />
               </button>
             )}
 
@@ -865,51 +968,51 @@ export default function MatchGamePage() {
               }}
               title="Quay lại bộ thẻ"
               aria-label="Đóng"
-              className="p-2.5 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] dark:text-[#A8B1D1] transition cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#F6F7FB] dark:hover:bg-[#202140] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A8B1FF] transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <MatchCloseIcon className="w-6 h-6" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* SCREEN 1: Ready to Play Intro (Matches Screenshot 1) */}
+      {/* SCREEN 1: Ready to Play Intro (Exact specs from 7 reference images) */}
       {phase === 'ready' && (
-        <main className="flex-1 flex flex-col items-center justify-center px-4 py-10 text-center">
+        <main className="font-hurme flex-1 flex flex-col items-center justify-start px-4 pt-[76px] pb-[76px] text-center">
           <img
             src={matchReadyArt}
             alt="Ghép thẻ"
-            className="w-36 h-36 sm:w-44 sm:h-44 object-contain select-none"
+            className="w-[158px] h-[171px] object-contain select-none"
           />
 
-          <h1 className="mt-4 text-[20px] sm:text-[26px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
-            Sẵn sàng chơi chưa?
+          <h1 className="mt-[32px] font-hurme text-[24px] font-bold leading-[32px] text-[#282E3E] dark:text-white tracking-normal text-center">
+            Bạn đã sẵn sàng?
           </h1>
 
-          <p className="mt-3 max-w-[380px] text-[15px] text-[#586380] dark:text-[#A8B1D1] leading-relaxed">
-            Ghép tất cả thuật ngữ với định nghĩa tương ứng nhanh nhất có thể. Tránh ghép sai vì sẽ bị cộng thêm thời gian!
+          <p className="mt-[32px] max-w-[327px] font-hurme text-[16px] font-normal leading-[24px] text-[#282E3E] dark:text-[#C4CBE0] text-center">
+            Hãy ghép tất cả thuật ngữ với định nghĩa của chúng nhanh nhất có thể. Tránh ghép sai, vì bạn sẽ bị phạt thêm thời gian!
           </p>
 
           {availablePool.length < 2 ? (
-            <div className="mt-6 px-5 py-3 rounded-2xl bg-[#FFF4F1] border border-[#FF725B]/40 text-sm font-semibold text-[#D94F2A]">
+            <div className="mt-[32px] px-5 py-3 rounded-2xl bg-[#FFF4F1] border border-[#FF725B]/40 text-sm font-semibold text-[#D94F2A]">
               Bộ thẻ cần tối thiểu 2 thẻ để bắt đầu Ghép thẻ.
             </div>
           ) : (
             <button
               type="button"
               onClick={() => handleStartGame()}
-              className="mt-8 h-[54px] min-w-[270px] px-12 rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[15px] font-bold shadow-sm transition cursor-pointer"
+              className="font-hurme mt-[32px] h-[56px] px-10 sm:px-[140px] rounded-full bg-[#4255FF] hover:bg-[#3545E0] active:scale-[0.99] text-white text-[16px] font-semibold leading-[24px] whitespace-nowrap transition cursor-pointer"
             >
-              Bắt đầu trò chơi
+              Bắt đầu chơi
             </button>
           )}
         </main>
       )}
 
-      {/* SCREEN 2: Active Match Grid (Matches Screenshot 2) */}
+      {/* SCREEN 2: Active Match Grid (Centered incomplete last row) */}
       {phase === 'playing' && (
-        <main className="flex-1 flex items-center justify-center px-[58px] sm:px-[124px] py-3 sm:py-4 overflow-x-hidden">
-          <div className={`w-full mx-auto grid ${gridColsClass} gap-[12px] sm:gap-[14px]`}>
+        <main className="flex-1 flex items-center justify-center px-[24px] sm:px-[64px] lg:px-[104px] py-3 sm:py-4 overflow-x-hidden">
+          <div className={`w-full mx-auto flex flex-wrap justify-center ${gridColsClass} gap-[12px]`}>
             {tiles.map((tile) => {
               const isCleared = clearedIds.includes(tile.tileId);
               const isMatching = matchingIds.includes(tile.tileId);
@@ -918,14 +1021,14 @@ export default function MatchGamePage() {
 
               const textLen = (tile.text || '').length;
               const textSizeClass =
-                textLen > 105
-                  ? 'text-[15.5px] sm:text-[16.5px] leading-[1.35]'
-                  : textLen > 50
-                    ? 'text-[16.5px] sm:text-[18.5px] leading-[1.35]'
-                    : 'text-[18.5px] sm:text-[21px] leading-[1.32]';
+                textLen > 110
+                  ? 'text-[17px] leading-[24px]'
+                  : textLen > 65
+                    ? 'text-[20px] leading-[28px]'
+                    : 'text-[24px] leading-[33.6px]';
 
               let cardClasses =
-                'border-2 border-[#E2E6F0] dark:border-[#2E3856] bg-white dark:bg-[#202140] text-[#2E3856] dark:text-[#D5DBEF] hover:bg-[#F6F7FB] hover:border-[#C5CCD9] dark:hover:bg-[#2E3856]/60 transition-colors duration-150';
+                'border-2 border-[#EDEFF4] dark:border-[#2E3856] bg-white dark:bg-[#202140] text-[#282E3E] dark:text-[#D5DBEF] shadow-[0_2px_8px_rgba(40,46,62,0.05)] hover:bg-[#F6F7FB] hover:border-[#D9DDE8] dark:hover:bg-[#2E3856]/60 transition-colors duration-150';
 
               if (isMatching) {
                 cardClasses =
@@ -935,7 +1038,21 @@ export default function MatchGamePage() {
                   'bg-[#FFF3F0] dark:bg-[#3F1F1B] border-2 border-[#FF725B] text-[#E04F33] dark:text-[#FF8A75] animate-match-shake';
               } else if (isSelected) {
                 cardClasses =
-                  'bg-[#EEF1FF] dark:bg-[#2B3068] border-2 border-[#4255FF] text-[#353C52] dark:text-white transition-colors duration-150';
+                  'bg-[#EEF1FF] dark:bg-[#2B3068] border-2 border-[#4255FF] text-[#282E3E] dark:text-white transition-colors duration-150';
+              }
+
+              const hasImage = Boolean(tile.imageUrl);
+              const hasText = Boolean(tile.text && tile.text.trim());
+              const isImageOnly = hasImage && !hasText;
+              const isImageWithText = hasImage && hasText;
+
+              let overlayTintClass = '';
+              if (isMatching) {
+                overlayTintClass = 'bg-[#E8F9F1]/45 dark:bg-[#133A2E]/50';
+              } else if (isWrong) {
+                overlayTintClass = 'bg-[#FFF3F0]/45 dark:bg-[#3F1F1B]/50';
+              } else if (isSelected) {
+                overlayTintClass = 'bg-[#4255FF]/15 dark:bg-[#4255FF]/25';
               }
 
               return (
@@ -944,7 +1061,9 @@ export default function MatchGamePage() {
                   type="button"
                   disabled={isCleared || isMatching}
                   onClick={() => handleTileClick(tile)}
-                  className={`h-[calc((100vh-136px)/3)] min-h-[118px] max-h-[164px] rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center select-none ${cardClasses} ${
+                  className={`${tileWidthClass} relative overflow-hidden h-[calc((100vh-136px)/3)] min-h-[124px] max-h-[167px] rounded-2xl ${
+                    isImageOnly ? 'p-0' : 'p-2'
+                  } flex flex-col items-center justify-center text-center text-[20px] leading-[28px] select-none ${cardClasses} ${
                     isCleared
                       ? 'invisible pointer-events-none'
                       : isMatching
@@ -952,19 +1071,35 @@ export default function MatchGamePage() {
                         : 'cursor-pointer'
                   }`}
                 >
-                  {tile.imageUrl && (
+                  {hasImage && (
                     <img
                       src={tile.imageUrl}
-                      alt=""
-                      className="w-11 h-11 sm:w-12 sm:h-12 object-cover rounded-lg mb-2 shrink-0"
+                      alt={isImageOnly ? 'Hình ảnh thẻ' : ''}
+                      className={`absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${
+                        isImageWithText ? 'opacity-30' : ''
+                      }`}
                     />
                   )}
-                  <span
-                    style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
-                    className={`${textSizeClass} font-normal tracking-[-0.01em] line-clamp-6 break-words`}
-                  >
-                    {tile.text}
-                  </span>
+                  {isImageWithText && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-white/55 dark:bg-[#202140]/65 pointer-events-none"
+                    />
+                  )}
+                  {isImageWithText && overlayTintClass && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-0 pointer-events-none ${overlayTintClass}`}
+                    />
+                  )}
+                  {hasText && (
+                    <span
+                      style={{ fontFamily: '"Lucida Grande", Arial, sans-serif' }}
+                      className={`relative z-10 w-full ${textSizeClass} font-normal tracking-normal text-center line-clamp-4 break-words`}
+                    >
+                      {tile.text}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1143,31 +1278,31 @@ export default function MatchGamePage() {
         </div>
       )}
 
-      {/* Options Pop-up Modal (Matches Screenshot 3, +9px width/height, shifted up 30px, Learn-style toggle) */}
+      {/* Options Pop-up Modal (Top 80px + standard Quizlet drop-in animation) */}
       {optionsOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="quizlet-popup-backdrop fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-start justify-center pt-[80px] px-4 pb-4"
           onClick={() => setOptionsOpen(false)}
         >
           <div
-            className="relative max-w-[569px] w-full min-h-[192px] -translate-y-[80px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] p-8 sm:px-[41px] sm:py-[41px] shadow-[0_24px_60px_rgba(10,8,45,0.28)]"
+            className="quizlet-popup-drop-in font-hurme relative max-w-[640px] w-full rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] px-8 pt-12 pb-12 shadow-[0_24px_60px_rgba(10,8,45,0.28)]"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setOptionsOpen(false)}
               aria-label="Đóng tùy chọn"
-              className="absolute top-5 right-5 w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] dark:text-[#A8B1D1] flex items-center justify-center transition cursor-pointer"
+              className="absolute top-5 right-6 w-10 h-10 rounded-full hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white flex items-center justify-center transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <MatchCloseIcon className="w-6 h-6" />
             </button>
 
-            <h2 className="text-[26px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+            <h2 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white text-left tracking-normal">
               Tùy chọn
             </h2>
 
-            <div className="mt-7 flex items-center justify-between gap-4">
-              <div className="text-[15px] font-semibold text-[#282E3E] dark:text-white">
+            <div className="mt-8 flex items-center justify-between gap-4">
+              <div className="font-hurme text-[16px] font-semibold leading-[24px] text-[#282E3E] dark:text-white text-left">
                 Chỉ học thuật ngữ có gắn sao
               </div>
 
@@ -1177,15 +1312,17 @@ export default function MatchGamePage() {
                 aria-checked={starredOnly}
                 disabled={!hasEnoughStarred}
                 onClick={handleToggleStarredOnly}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-45 disabled:cursor-not-allowed ${
+                className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                   starredOnly
-                    ? 'bg-[#4255FF]'
-                    : 'bg-[#939BB4]/60 dark:bg-[#2E3856]'
+                    ? 'bg-[#C8CEFF] dark:bg-[#3A466B]'
+                    : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
-                    starredOnly ? 'translate-x-5' : 'translate-x-0'
+                  className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+                    starredOnly
+                      ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                      : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
                   }`}
                 />
               </button>

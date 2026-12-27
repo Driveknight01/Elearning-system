@@ -19,6 +19,12 @@ import {
   X,
 } from 'lucide-react';
 import LiveBarsIcon from '../components/live/LiveBarsIcon';
+import modeMatchIcon from '../assets/modes/mode-match.png';
+import modeBlastIcon from '../assets/modes/mode-blast.png';
+import switchBlastIcon from '../assets/live/switch-blast-icon.png';
+import switchMatchIcon from '../assets/live/switch-match-icon.png';
+import dropdownSwitchGameIcon from '../assets/live/dropdown-switch-game.png';
+import dropdownViewGridIcon from '../assets/live/dropdown-view-grid.png';
 import TeamMascotIcon, { getTeamThemeColor } from '../components/live/TeamMascotIcon';
 import ClassicLiveGameView from '../components/live/ClassicLiveGameView';
 import BlastLiveGameView from '../components/live/BlastLiveGameView';
@@ -168,6 +174,8 @@ export default function LiveLobbyPage() {
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
   const [viewAsGrid, setViewAsGrid] = useState(false);
   const [chooseSetOpen, setChooseSetOpen] = useState(false);
+  const [switchGameOpen, setSwitchGameOpen] = useState(false);
+  const [switchingGame, setSwitchingGame] = useState(false);
   const [quitConfirmOpen, setQuitConfirmOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [shuffling, setShuffling] = useState(false);
@@ -257,9 +265,15 @@ export default function LiveLobbyPage() {
     };
   }, []);
 
-  // Play gameplay BGM ONLY while actively playing (IN_PROGRESS); silent in room lobby & Results
+  // Play chill waiting-room music in lobby (WAITING), upbeat groove in gameplay (IN_PROGRESS), silent in Results
   useEffect(() => {
-    if (room?.status === 'IN_PROGRESS' && !muted) {
+    if (muted) {
+      liveSoundEngine.stopBgm();
+      return;
+    }
+    if (room?.status === 'WAITING') {
+      liveSoundEngine.startLobbyBgm();
+    } else if (room?.status === 'IN_PROGRESS') {
       liveSoundEngine.startBgm();
     } else {
       liveSoundEngine.stopBgm();
@@ -367,9 +381,26 @@ export default function LiveLobbyPage() {
     [isAuthenticated, navigate, location, shareToken, queryToken, user?.username, user?.fullName]
   );
 
-  // Initial load: either create host room or fetch existing room for joined player
+  // Initial load: either create host room or fetch existing room for joined player.
+  // If host reloads the browser while in the waiting room, return them to the Live Game Select page.
   useEffect(() => {
+    const navEntry =
+      typeof performance !== 'undefined' && performance.getEntriesByType
+        ? performance.getEntriesByType('navigation')[0]
+        : null;
+    const isPageReload =
+      navEntry?.type === 'reload' && !location.state?.fromSelect;
+
     if (isHostRoute) {
+      if (isPageReload) {
+        const backToSelect = shareToken
+          ? `/sets/share/${encodeURIComponent(shareToken)}/live`
+          : `/sets/${id}/live`;
+        navigate(queryToken ? `${backToSelect}?token=${encodeURIComponent(queryToken)}` : backToSelect, {
+          replace: true,
+        });
+        return;
+      }
       createAndJoinHostRoom(liveOptions);
       return;
     }
@@ -384,9 +415,17 @@ export default function LiveLobbyPage() {
       liveGameApi
         .getRoomState(routePinCode)
         .then((res) => {
-          if (active && res?.data) {
-            setRoom(res.data);
+          if (!active || !res?.data) return;
+          const roomData = res.data;
+          const reloadedAsHost =
+            isPageReload &&
+            roomData.status === 'WAITING' &&
+            (saved?.isHost || (user?.id && roomData.hostUserId === user.id));
+          if (reloadedAsHost && roomData.setId) {
+            navigate(`/sets/${roomData.setId}/live`, { replace: true });
+            return;
           }
+          setRoom(roomData);
         })
         .catch((err) => {
           if (active) {
@@ -661,16 +700,21 @@ export default function LiveLobbyPage() {
 
   const handleConfirmQuit = () => {
     setQuitConfirmOpen(false);
+    const goBack = () => {
+      if (room?.setId && isHost) {
+        navigate(`/sets/${room.setId}`);
+      } else if (!isHost) {
+        navigate('/live/join');
+      } else {
+        navigate(-1);
+      }
+    };
     if (myParticipantId && !isHost) {
       stompRef.current?.sendLeave(myParticipantId);
+      setTimeout(goBack, 120);
+      return;
     }
-    if (room?.setId && isHost) {
-      navigate(`/sets/${room.setId}`);
-    } else if (!isHost) {
-      navigate('/live/join');
-    } else {
-      navigate(-1);
-    }
+    goBack();
   };
 
   const handleClose = () => {
@@ -825,9 +869,9 @@ export default function LiveLobbyPage() {
             className="inline-flex items-center gap-2 cursor-pointer"
           >
             {isMatchLive ? (
-              <MatchLiveIcon className="w-6 h-6 shrink-0" />
+              <img src={modeMatchIcon} alt="Match Live" className="w-6 h-6 object-contain shrink-0" />
             ) : isBlastLive ? (
-              <BlastRocketIcon className="w-6 h-6 shrink-0" />
+              <img src={modeBlastIcon} alt="Blast Live" className="w-6 h-6 object-contain shrink-0" />
             ) : (
               <LiveBarsIcon className="w-6 h-6 shrink-0" />
             )}
@@ -914,9 +958,9 @@ export default function LiveLobbyPage() {
                 {/* Ice-blue PIN box — shortened 3px from bottom edge */}
                 <div className="rounded-[24px] bg-[#EAF8FF] dark:bg-[#162347] px-7 pt-[20px] pb-[17px] sm:pt-[24px] sm:pb-[21px] flex items-center gap-6">
                   {isMatchLive ? (
-                    <MatchLiveIcon className="w-[54px] h-[54px] shrink-0" />
+                    <img src={modeMatchIcon} alt="Match Live" className="w-[54px] h-[54px] object-contain shrink-0" />
                   ) : isBlastLive ? (
-                    <BlastRocketIcon className="w-[56px] h-[56px] shrink-0" />
+                    <img src={modeBlastIcon} alt="Blast Live" className="w-[56px] h-[56px] object-contain shrink-0" />
                   ) : (
                     <LiveBarsIcon className="w-[54px] h-[54px] shrink-0" />
                   )}
@@ -1060,24 +1104,23 @@ export default function LiveLobbyPage() {
                     </button>
 
                     {optionsMenuOpen && (
-                      <div className="absolute right-0 mt-2.5 w-[224px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_12px_32px_rgba(40,46,62,0.14)] py-2 z-30">
+                      <div className="absolute right-0 mt-2.5 w-[231px] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_12px_32px_rgba(40,46,62,0.14)] py-2 z-30">
                         {!isTeamFormationStage ? (
                           <>
                             <button
                               type="button"
                               onClick={() => {
                                 setOptionsMenuOpen(false);
-                                const targetSetId = room?.setId || resolvedSetIdRef.current || id;
-                                if (targetSetId) {
-                                  navigate(`/sets/${targetSetId}/live`);
-                                } else {
-                                  navigate(-1);
-                                }
+                                setSwitchGameOpen(true);
                               }}
-                              className="w-full px-4 py-2.5 text-left text-[14.5px] font-semibold text-[#586380] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:text-white hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center gap-3.5 transition cursor-pointer"
+                              className="font-hurme w-full pl-[21px] pr-4 py-2.5 text-left text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center gap-3.5 transition cursor-pointer"
                             >
-                              <ArrowLeftRight className="w-[20px] h-[20px] shrink-0" strokeWidth={2} />
-                              <span>Đổi trò chơi</span>
+                              <img
+                                src={dropdownSwitchGameIcon}
+                                alt=""
+                                className="w-[20px] h-[20px] object-contain shrink-0"
+                              />
+                              <span>Chuyển trò chơi</span>
                             </button>
 
                             <button
@@ -1086,13 +1129,13 @@ export default function LiveLobbyPage() {
                                 setViewAsGrid((prev) => !prev);
                                 setOptionsMenuOpen(false);
                               }}
-                              className="w-full px-4 py-2.5 text-left text-[14.5px] font-semibold text-[#586380] hover:text-[#282E3E] dark:text-[#A8B1D1] dark:hover:text-white hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center gap-3.5 transition cursor-pointer"
+                              className="font-hurme w-full pl-[21px] pr-4 py-2.5 text-left text-[14px] font-semibold leading-[20px] text-[#586380] dark:text-[#A8B1D1] hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] flex items-center gap-3.5 transition cursor-pointer"
                             >
-                              {viewAsGrid ? (
-                                <UserIcon className="w-[20px] h-[20px] shrink-0" strokeWidth={2} />
-                              ) : (
-                                <LayoutGrid className="w-[20px] h-[20px] shrink-0" strokeWidth={2} />
-                              )}
+                              <img
+                                src={dropdownViewGridIcon}
+                                alt=""
+                                className="w-[20px] h-[20px] object-contain shrink-0"
+                              />
                               <span>{viewAsGrid ? 'Xem dạng danh sách' : 'Xem dạng lưới'}</span>
                             </button>
                           </>
@@ -1354,6 +1397,119 @@ export default function LiveLobbyPage() {
           />
         ))}
 
+      {/* Switch Game Modal (exact specs from reference screenshots) */}
+      {switchGameOpen && (
+        <div
+          className="quizlet-popup-backdrop fixed inset-0 z-50 bg-[#282E3E]/60 flex items-start justify-center pt-[80px] pb-[80px] px-4"
+          onClick={() => setSwitchGameOpen(false)}
+        >
+          <div
+            className="quizlet-popup-drop-in font-hurme relative max-w-[784px] w-full rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] px-[24px] pt-[48px] pb-[32px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSwitchGameOpen(false)}
+              aria-label="Đóng"
+              className="absolute top-5 right-6 z-10 w-10 h-10 rounded-full bg-[#F6F7FB]/90 hover:bg-[#EDEFF4] dark:bg-[#2E3856]/80 dark:hover:bg-[#3A466B] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+            >
+              <X className="w-6 h-6" strokeWidth={2.05} />
+            </button>
+
+            <h2 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white text-center">
+              Chuyển sang trò chơi khác
+            </h2>
+            <p className="mt-[16px] pb-[16px] font-hurme text-[20px] font-normal leading-[28px] text-[#282E3E] dark:text-[#D9DDE8] text-center">
+              Giờ đây bạn có thể chuyển trò chơi nhanh chóng mà không mất người chơi nào!
+              <br />
+              Chỉ cần chọn trò chơi bạn muốn.
+            </p>
+
+            <div className="mt-[16px] grid grid-cols-1 sm:grid-cols-3 gap-[16px]">
+              {[
+                {
+                  key: 'classic',
+                  mode: 'TEAM_LIVE',
+                  label: 'ELearnX Live',
+                  active: !isBlastLive && !isMatchLive,
+                  icon: <LiveBarsIcon className="w-[64px] h-[64px] shrink-0" />,
+                },
+                {
+                  key: 'blast',
+                  mode: 'BLAST_LIVE',
+                  label: 'Blast',
+                  active: isBlastLive,
+                  icon: (
+                    <img
+                      src={switchBlastIcon}
+                      alt="Blast"
+                      className="w-[64px] h-[64px] object-contain shrink-0"
+                    />
+                  ),
+                },
+                {
+                  key: 'match',
+                  mode: 'MATCH_RACE_1V1',
+                  label: 'Chơi nhóm Ghép thẻ',
+                  active: isMatchLive,
+                  icon: (
+                    <img
+                      src={switchMatchIcon}
+                      alt="Chơi nhóm Ghép thẻ"
+                      className="w-[64px] h-[64px] object-contain shrink-0"
+                    />
+                  ),
+                },
+              ].map((card) => (
+                <button
+                  key={card.key}
+                  type="button"
+                  disabled={switchingGame}
+                  onClick={async () => {
+                    if (card.active) {
+                      setSwitchGameOpen(false);
+                      return;
+                    }
+                    if (!activePinCode) return;
+                    setSwitchingGame(true);
+                    try {
+                      const nextOpts = {
+                        ...liveOptions,
+                        gameMode: card.mode,
+                      };
+                      const res = await liveGameApi.updateRoomOptions(activePinCode, {
+                        gameMode: card.mode,
+                      });
+                      setLiveOptions(nextOpts);
+                      if (res?.data) {
+                        setRoom(res.data);
+                      } else {
+                        setRoom((prev) => (prev ? { ...prev, gameMode: card.mode } : prev));
+                      }
+                      setSwitchGameOpen(false);
+                    } catch {
+                      setLiveOptions((prev) => ({ ...prev, gameMode: card.mode }));
+                      setRoom((prev) => (prev ? { ...prev, gameMode: card.mode } : prev));
+                      setSwitchGameOpen(false);
+                    } finally {
+                      setSwitchingGame(false);
+                    }
+                  }}
+                  className={`relative h-[154px] rounded-[8px] bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#171936] dark:hover:bg-[#2E3856] p-[24px] flex flex-col items-center justify-center gap-[16px] shadow-[0_4px_32px_0_#D9DDE8] dark:shadow-none transition cursor-pointer disabled:opacity-60 ${
+                    card.active ? 'ring-2 ring-[#4255FF]/40' : ''
+                  }`}
+                >
+                  {card.icon}
+                  <span className="font-hurme text-[16px] font-normal leading-[26px] text-[#282E3E] dark:text-white text-center whitespace-nowrap">
+                    {card.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Quit Game Confirmation Modal */}
       {quitConfirmOpen && (
         <LiveQuitConfirmModal
@@ -1567,9 +1723,9 @@ function ChooseSetModal({ currentSetId, minCardsRequired = 12, onClose, onSelect
   }, []);
 
   const tabs = [
-    { key: 'my', label: 'Của bạn' },
-    { key: 'recent', label: 'Gần đây' },
-    { key: 'class', label: 'Lớp học' },
+    { key: 'my', label: 'Học phần của bạn' },
+    { key: 'recent', label: 'Học phần gần đây' },
+    { key: 'class', label: 'Học phần của lớp' },
   ];
 
   const visibleList =
@@ -1577,29 +1733,29 @@ function ChooseSetModal({ currentSetId, minCardsRequired = 12, onClose, onSelect
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0A082D]/45 backdrop-blur-[1px] flex items-start justify-center pt-[78px] px-4 pb-6"
+      className="quizlet-popup-backdrop fixed inset-0 z-50 bg-[#282E3E]/60 flex items-start justify-center pt-[80px] pb-[80px] px-4"
       onClick={onClose}
     >
       <div
-        className="relative max-w-[710px] w-full max-h-[460px] rounded-[20px] bg-white dark:bg-[#202140] shadow-[0_24px_60px_rgba(10,8,45,0.28)] overflow-hidden flex flex-col animate-modal-drop-in"
+        className="quizlet-popup-drop-in font-hurme relative max-w-[784px] w-full max-h-[calc(100vh-160px)] rounded-2xl bg-white dark:bg-[#202140] border border-[#EDEFF4] dark:border-[#2E3856] shadow-[0_24px_60px_rgba(10,8,45,0.28)] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Đóng"
-          className="absolute top-5 right-5 z-10 w-10 h-10 rounded-full bg-[#F6F7FB] hover:bg-[#EDEFF4] dark:bg-[#2E3856] text-[#586380] dark:text-[#D9DDE8] flex items-center justify-center transition cursor-pointer"
+          className="absolute top-5 right-6 z-10 w-10 h-10 rounded-full bg-[#F6F7FB]/90 hover:bg-[#EDEFF4] dark:bg-[#2E3856]/80 dark:hover:bg-[#3A466B] text-[#586380] hover:text-[#2E3856] dark:text-[#A8B1D1] dark:hover:text-white flex items-center justify-center transition cursor-pointer"
         >
-          <X className="w-5 h-5" strokeWidth={2.2} />
+          <X className="w-6 h-6" strokeWidth={2.05} />
         </button>
 
-        <div className="px-8 pt-7 pb-0 shrink-0">
-          <h2 className="text-[28px] font-extrabold text-[#282E3E] dark:text-white tracking-tight">
+        <div className="px-[32px] pt-[48px] pb-0 shrink-0">
+          <h2 className="font-hurme text-[32px] font-bold leading-[40px] text-[#282E3E] dark:text-white text-left">
             Chọn học phần
           </h2>
 
-          {/* Tabs with thicker divider */}
-          <div className="mt-6 flex items-center gap-7 border-b-2 border-[#EDEFF4] dark:border-[#2E3856]">
+          {/* Tabs matching exact reference measurements */}
+          <div className="mt-[16px] flex items-center gap-[32px] border-b border-[#EDEFF4] dark:border-[#2E3856]">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -1607,10 +1763,10 @@ function ChooseSetModal({ currentSetId, minCardsRequired = 12, onClose, onSelect
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`pb-3 text-[14.5px] font-bold transition relative cursor-pointer ${
+                  className={`font-hurme h-[40px] flex items-center text-[14px] font-semibold leading-[20px] transition relative cursor-pointer ${
                     isActive
-                      ? 'text-[#282E3E] dark:text-white after:content-[""] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[#4255FF] after:rounded-full'
-                      : 'text-[#586380] dark:text-[#9AA3BE] hover:text-[#282E3E] dark:hover:text-white'
+                      ? 'text-[#423ED8] dark:text-white after:content-[""] after:absolute after:inset-x-0 after:-bottom-[1px] after:h-[2px] after:bg-[#423ED8] after:rounded-full'
+                      : 'text-[#586380] dark:text-[#9AA3BE] hover:text-[#423ED8] dark:hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -1620,20 +1776,22 @@ function ChooseSetModal({ currentSetId, minCardsRequired = 12, onClose, onSelect
           </div>
         </div>
 
-        {/* Scrollable Set List — grows naturally up to max-h-[460px] while top edge stays fixed */}
-        <div className="px-8 py-4 overflow-y-auto modal-soft-scrollbar">
+        {/* Scrollable Set List */}
+        <div className="px-[32px] pt-[24px] pb-[40px] overflow-y-auto modal-soft-scrollbar">
           {loading ? (
             <div className="py-8 flex justify-center">
               <div className="w-7 h-7 rounded-full border-3 border-[#ECEFFF] border-t-[#4255FF] animate-spin" />
             </div>
           ) : visibleList.length === 0 ? (
-            <p className="py-6 pl-4 text-left text-[15px] font-normal text-[#586380] dark:text-[#A8B1D1]">
-              {activeTab === 'class'
-                ? 'Chưa có học phần nào trong lớp học.'
-                : 'Không tìm thấy học phần nào.'}
+            <p className="pl-[16px] text-left font-hurme text-[16px] font-normal leading-[24px] text-[#282E3E] dark:text-[#A8B1D1]">
+              {activeTab === 'my'
+                ? 'Bạn chưa tạo học phần nào.'
+                : activeTab === 'class'
+                  ? 'Chưa có học phần nào trong lớp học.'
+                  : 'Chưa có học phần gần đây.'}
             </p>
           ) : (
-            <div className="space-y-1">
+            <div className="pt-[16px] space-y-[32px]">
               {visibleList.map((item) => {
                 const count = item.cardCount ?? item.cards?.length ?? 0;
                 const eligible = count >= minCardsRequired;
@@ -1648,13 +1806,13 @@ function ChooseSetModal({ currentSetId, minCardsRequired = 12, onClose, onSelect
                         ? `${count} thuật ngữ`
                         : `Cần tối thiểu ${minCardsRequired} thẻ để chơi`
                     }
-                    className={`w-full text-left pl-4 pr-3 py-3.5 rounded-xl flex items-center justify-between gap-3 transition ${
+                    className={`w-full text-left pl-[16px] pr-3 flex items-center justify-between gap-3 transition ${
                       eligible
-                        ? 'text-[#282E3E] dark:text-white hover:bg-[#F6F7FB] dark:hover:bg-[#2E3856] cursor-pointer'
+                        ? 'text-[#282E3E] dark:text-white hover:opacity-75 cursor-pointer'
                         : 'text-[#A8B0C2] dark:text-[#586380] cursor-not-allowed'
                     }`}
                   >
-                    <span className="text-[18px] font-bold tracking-[-0.01em] truncate">
+                    <span className="font-hurme text-[20px] font-semibold leading-[28px] truncate">
                       {item.title}
                     </span>
                   </button>
@@ -1845,13 +2003,15 @@ function LiveOptionsModal({ initialOptions, initialVolume, onClose, onApply }) {
                 onClick={() =>
                   setDraft((prev) => ({ ...prev, resetOnWrong: !prev.resetOnWrong }))
                 }
-                className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-                  fastModeEnabled ? 'bg-[#4255FF]' : 'bg-[#B0B7C8] dark:bg-[#3D4870]'
+                className={`relative w-[34px] h-[16px] rounded-full transition-colors inline-flex items-center shrink-0 cursor-pointer focus:outline-none ${
+                  fastModeEnabled ? 'bg-[#C8CEFF] dark:bg-[#3A466B]' : 'bg-[#D9DDE8] dark:bg-[#2E3856]'
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                    fastModeEnabled ? 'translate-x-5' : 'translate-x-0'
+                  className={`pointer-events-none w-[22px] h-[22px] rounded-full transition-all duration-200 ${
+                    fastModeEnabled
+                      ? 'translate-x-[15px] bg-[#4255FF] shadow-[0_2px_6px_rgba(66,85,255,0.45)]'
+                      : '-translate-x-[3px] bg-white border border-[#C8CEDE] shadow-[0_1px_4px_rgba(40,46,62,0.18)]'
                   }`}
                 />
               </button>
